@@ -1,4 +1,9 @@
-import { BUILDINGS, PROJECTS, getBuildingCard, getProjectCard } from './cards'
+import {
+  PROJECTS,
+  getBuildingsForMarketSize,
+  getBuildingCard,
+  getProjectCard,
+} from './cards'
 import type { BuildingCardId, ProjectCardId } from './cards'
 import { appendSnapshot, snapshotGame } from './gameState'
 import type {
@@ -174,7 +179,7 @@ export function calculateRollIncome(
       continue
     }
 
-    for (const card of BUILDINGS) {
+    for (const card of getBuildingsForMarketSize(state.marketSize)) {
       const count = owner.buildings[card.id] ?? 0
       if (count === 0 || !card.dice.some((die) => die === value)) {
         continue
@@ -239,6 +244,56 @@ export function calculateRollIncome(
   return income
 }
 
+function averageIncomePerRound(state: GameState, playerId: string): number {
+  let total = 0
+  for (let rollerIndex = 0; rollerIndex < state.players.length; rollerIndex += 1) {
+    const rollState = { ...state, currentPlayerIndex: rollerIndex }
+    for (let value = 1; value <= 6; value += 1) {
+      total += calculateRollIncome(rollState, value)
+        .filter((line) => line.playerId === playerId)
+        .reduce((amount, line) => amount + line.amount, 0)
+    }
+  }
+  return total / 6
+}
+
+export function getExpectedBuildingIncomePerRound(
+  state: GameState,
+  buildingId: BuildingCardId,
+): number {
+  if (
+    state.phase !== 'build' ||
+    !getBuildingsForMarketSize(state.marketSize).some((card) => card.id === buildingId)
+  ) {
+    return 0
+  }
+
+  const playerIndex = state.currentPlayerIndex
+  const player = state.players[playerIndex]
+  if (!player) {
+    return 0
+  }
+
+  const currentAverage = averageIncomePerRound(state, player.id)
+  const nextPlayers = state.players.map((current, index) =>
+    index === playerIndex
+      ? {
+          ...current,
+          buildings: {
+            ...current.buildings,
+            [buildingId]: (current.buildings[buildingId] ?? 0) + 1,
+          },
+        }
+      : current,
+  )
+
+  return Math.max(
+    0,
+    averageIncomePerRound({ ...state, players: nextPlayers }, player.id) -
+      currentAverage,
+  )
+}
+
 export function getRecommendedBuildingId(
   state: GameState,
 ): BuildingCardId | null {
@@ -246,44 +301,23 @@ export function getRecommendedBuildingId(
     return null
   }
 
-  const playerIndex = state.currentPlayerIndex
-  const player = state.players[playerIndex]
+  const player = state.players[state.currentPlayerIndex]
   if (!player) {
     return null
   }
 
-  function averageIncome(game: GameState): number {
-    return Array.from({ length: 6 }, (_, index) =>
-      calculateRollIncome(game, index + 1)
-        .filter((line) => line.playerId === player.id)
-        .reduce((total, line) => total + line.amount, 0),
-    ).reduce((total, amount) => total + amount, 0) / 6
-  }
-
-  const currentAverage = averageIncome(state)
   const discount =
     (hasProject(player, 'reading_garden') ? 1 : 0) +
     (player.supportTicket ? 1 : 0)
   let best: { id: BuildingCardId; value: number } | null = null
 
-  for (const card of BUILDINGS) {
+  for (const card of getBuildingsForMarketSize(state.marketSize)) {
     const cost = Math.max(1, card.cost - discount)
     if ((state.supply[card.id] ?? 0) <= 0 || player.coins < cost) {
       continue
     }
 
-    const players = state.players.map((current, index) =>
-      index === playerIndex
-        ? {
-            ...current,
-            buildings: {
-              ...current.buildings,
-              [card.id]: (current.buildings[card.id] ?? 0) + 1,
-            },
-          }
-        : current,
-    )
-    const increase = averageIncome({ ...state, players }) - currentAverage
+    const increase = getExpectedBuildingIncomePerRound(state, card.id)
     const value = increase / cost
     if (increase > 0 && (!best || value > best.value)) {
       best = { id: card.id, value }
@@ -309,6 +343,10 @@ export function purchaseBuilding(
   const player = state.players[state.currentPlayerIndex]
   if (!player) {
     throw new Error('現在のプレイヤーが見つかりません。')
+  }
+
+  if (!getBuildingsForMarketSize(state.marketSize).some((entry) => entry.id === buildingId)) {
+    throw new Error(`${card.name}はこの街のお店にありません。`)
   }
 
   const stock = state.supply[buildingId] ?? 0

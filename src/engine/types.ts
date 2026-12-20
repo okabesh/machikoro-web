@@ -1,4 +1,5 @@
 export type Phase = 'roll' | 'build' | 'gameover'
+export type MarketSize = 'small' | 'medium' | 'large'
 export type BuildingTag =
   | 'green'
   | 'learning'
@@ -90,6 +91,7 @@ export interface GameSnapshot {
   lastRoll: DiceRoll | null
   players: PlayerState[]
   supply: Record<BuildingId, number>
+  marketSize?: MarketSize
   winnerId: string | null
   logs: GameLog[]
 }

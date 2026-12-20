@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { BUILDINGS, PROJECTS } from './engine/cards'
+import {
+  BUILDINGS,
+  MARKET_BUILDING_IDS,
+  MARKET_SIZE_OPTIONS,
+  PROJECTS,
+  getBuildingsForMarketSize,
+} from './engine/cards'
 import { chooseCpuAction } from './engine/cpu'
 import { createGame, undoGame } from './engine/gameState'
 import {
   calculateRollIncome,
+  getExpectedBuildingIncomePerRound,
   getRecommendedBuildingId,
   passTurn,
   purchaseBuilding,
@@ -15,6 +22,7 @@ import type {
   BuildingCard,
   BuildingTag,
   GameState,
+  MarketSize,
   PlayerSetup,
   PlayerState,
   RollIncomeLine,
@@ -221,6 +229,10 @@ function isStoredGame(value: unknown): value is GameState {
     (game.phase === 'roll' || game.phase === 'build' || game.phase === 'gameover') &&
     typeof game.turnNumber === 'number' &&
     typeof game.currentPlayerIndex === 'number' &&
+    (game.marketSize === undefined ||
+      game.marketSize === 'small' ||
+      game.marketSize === 'medium' ||
+      game.marketSize === 'large') &&
     Array.isArray(game.players) &&
     game.players.every(isStoredPlayer) &&
     typeof game.supply === 'object' &&
@@ -314,10 +326,11 @@ function SetupScreen({
   onStart,
   warning,
 }: {
-  onStart: (players: PlayerSetup[]) => void
+  onStart: (players: PlayerSetup[], marketSize: MarketSize) => void
   warning: string
 }) {
   const [playerCount, setPlayerCount] = useState(2)
+  const [marketSize, setMarketSize] = useState<MarketSize>('small')
   const [players, setPlayers] = useState<PlayerSetup[]>([
     { name: 'プレイヤー1', isCpu: false },
     { name: 'プレイヤー2', isCpu: true },
@@ -347,7 +360,7 @@ function SetupScreen({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    onStart(players)
+    onStart(players, marketSize)
   }
 
   return (
@@ -378,6 +391,31 @@ function SetupScreen({
               <option value={count} key={count}>{count}人</option>
             ))}
           </select>
+
+          <fieldset className="market-size-picker">
+            <legend>まちの大きさをえらぼう</legend>
+            <div className="market-size-options">
+              {MARKET_SIZE_OPTIONS.map((option) => (
+                <label
+                  className={`market-size-option ${marketSize === option.id ? 'is-selected' : ''}`}
+                  key={option.id}
+                >
+                  <input
+                    type="radio"
+                    name="market-size"
+                    value={option.id}
+                    checked={marketSize === option.id}
+                    onChange={() => setMarketSize(option.id)}
+                  />
+                  <span className="market-size-icon" aria-hidden="true">{option.icon}</span>
+                  <strong>{option.label}</strong>
+                  <span>{MARKET_BUILDING_IDS[option.id].length}しゅるい</span>
+                  <small>{option.description}</small>
+                </label>
+              ))}
+            </div>
+            <p className="market-size-help">お店にならぶカードの種類をえらべるよ。</p>
+          </fieldset>
 
           <div className="setup-players">
             {players.map((player, index) => (
@@ -636,9 +674,9 @@ function App() {
     }
   }
 
-  function startGame(players: PlayerSetup[]) {
+  function startGame(players: PlayerSetup[], marketSize: MarketSize) {
     try {
-      const next = createGame(players)
+      const next = createGame(players, marketSize)
       setGame(next)
       saveGame(next)
       setStorageWarning('')
@@ -684,7 +722,8 @@ function App() {
   const winner = game.players.find((player) => player.id === game.winnerId)
   const currentPlayerCanAct = currentPlayer !== undefined && !currentPlayer.isCpu
   const projectDiscount = currentPlayer?.projects.reading_garden === true
-  const rollForecast = game.phase === 'roll'
+  const availableBuildings = getBuildingsForMarketSize(game.marketSize)
+  const rollForecast = game.phase !== 'gameover'
     ? Array.from({ length: 6 }, (_, index) => {
         const value = index + 1
         const income = calculateRollIncome(game, value)
@@ -723,8 +762,10 @@ function App() {
       },
       [],
     )
+  const currentRollIncome =
+    rollIncomeByPlayer.find((group) => group.playerId === currentPlayer?.id)?.amount ?? 0
   const activatedBuildings = game.lastRoll
-    ? BUILDINGS.filter(
+    ? availableBuildings.filter(
         (card) =>
           card.dice.some((value) => value === game.lastRoll?.value) &&
           game.players.some(
@@ -771,7 +812,7 @@ function App() {
         </div>
       )}
 
-      <section className="turn-banner">
+      <section className={`turn-banner player-color-${game.currentPlayerIndex % 4}`}>
         <div className="turn-copy">
           <p className="eyebrow">{game.phase === 'gameover' ? '🏆 ゲームおわり' : `${game.turnNumber}かいめ`}</p>
           <h1>
@@ -829,49 +870,132 @@ function App() {
         </section>
       )}
 
-      {game.lastRoll && (
-        <section
-          className="roll-result roll-result-enter"
-          key={`${game.turnNumber}-${game.currentPlayerIndex}-${game.lastRoll.value}`}
-          aria-live="polite"
-        >
-          <DieFace value={game.lastRoll.value} size="large" animate />
-          <div className="roll-result-copy">
-            <p className="eyebrow">でた目</p>
-            <strong>{game.lastRoll.value}</strong>
-          </div>
-          <div className="roll-activated-icons" role="group" aria-label="うごいた施設">
-            {activatedBuildings.length > 0
-              ? activatedBuildings.map((card) => (
-                  <span key={card.id} role="img" title={card.name} aria-label={card.name}>{card.icon}</span>
-                ))
-              : <span role="img" aria-label="うごいた施設はありません">💤</span>}
-          </div>
-          <p className="roll-hint">この目の施設がうごいたよ！</p>
-          <div className="roll-breakdown" aria-label="コインの内訳">
-            {rollIncomeByPlayer.length > 0
-              ? rollIncomeByPlayer.map((group) => (
-                  <article className="income-player" key={group.playerId}>
-                    <strong>{group.playerName} <span>🪙 +{group.amount}</span></strong>
-                    <ul>
-                      {group.lines.map((line, index) => (
-                        <li key={`${line.sourceId}-${index}`}>
-                          <span className="income-source">
-                            <span aria-hidden="true">{line.icon}</span>
-                            {line.sourceName}
-                          </span>
-                          <span className="income-detail">
-                            {line.baseAmount > 0 && <small>基本 +{line.baseAmount}</small>}
-                            {line.comboAmount > 0 && <small>コンボ +{line.comboAmount}</small>}
-                            {line.projectAmount > 0 && <small>目標 +{line.projectAmount}</small>}
-                          </span>
-                          <b>+{line.amount}</b>
-                        </li>
+      {game.phase !== 'gameover' && (
+        <section className="dice-panel" aria-label="サイコロと収入の予想">
+          <section className="roll-forecast" aria-labelledby="roll-forecast-title">
+            <div className="forecast-heading">
+              <div>
+                <p className="eyebrow">🔎 ふる前の予想</p>
+                <h3 id="roll-forecast-title">どの目がでると、どうなる？</h3>
+              </div>
+              {bestForecast > 0 && (
+                <span className="forecast-maximum">いちばん多い目 🪙 +{bestForecast}</span>
+              )}
+            </div>
+            <p className="forecast-help">出目ごとのコインを見てみよう。カードの予想はみんなが1回ずつ振る1周分だよ。</p>
+            <div className="roll-forecast-grid">
+              {rollForecast.map(({ value, income, currentIncome, otherIncome }) => (
+                <article
+                  className={`forecast-card ${currentIncome === bestForecast && bestForecast > 0 ? 'is-best' : ''}`}
+                  key={value}
+                  aria-label={`${value}の目。${currentPlayer?.name ?? 'この人'}は${currentIncome}コイン${otherIncome > 0 ? `、ほかの人は${otherIncome}コイン` : ''}`}
+                >
+                  <DieFace value={value} />
+                  <strong>🪙 +{currentIncome}</strong>
+                  <small>{currentPlayer?.name ?? 'じぶん'}</small>
+                  {otherIncome > 0 && <span className="forecast-others">ほか +{otherIncome}</span>}
+                  {income.length > 0 ? (
+                    <span className="forecast-icons" aria-hidden="true">
+                      {income.slice(0, 3).map((line, index) => (
+                        <span key={`${line.playerId}-${line.sourceId}-${index}`} title={line.sourceName}>
+                          {line.icon}
+                        </span>
                       ))}
-                    </ul>
-                  </article>
-                ))
-              : <p className="no-income">今回はコインをもらえる施設がなかったよ。</p>}
+                      {income.length > 3 && <small>+{income.length - 3}</small>}
+                    </span>
+                  ) : <span className="forecast-none">💤</span>}
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {game.lastRoll && (
+            <section
+              className="roll-result roll-result-enter"
+              key={`${game.turnNumber}-${game.currentPlayerIndex}-${game.lastRoll.value}`}
+              aria-live="polite"
+            >
+              <DieFace value={game.lastRoll.value} size="large" animate />
+              <div className="roll-result-copy">
+                <p className="eyebrow">でた目</p>
+                <strong>{game.lastRoll.value}</strong>
+              </div>
+              <div
+                className="roll-current-income"
+                aria-label={`${currentPlayer?.name ?? 'プレイヤー'}がもらったコイン ${currentRollIncome}`}
+              >
+                <span aria-hidden="true">🪙</span>
+                <strong>+{currentRollIncome}</strong>
+                <small>{currentPlayer?.name ?? 'じぶん'}がもらったよ</small>
+              </div>
+              <div className="roll-activated-icons" role="group" aria-label="うごいた施設">
+                {activatedBuildings.length > 0
+                  ? activatedBuildings.map((card) => (
+                      <span key={card.id} role="img" title={card.name} aria-label={card.name}>
+                        {card.icon}
+                      </span>
+                    ))
+                  : <span role="img" aria-label="うごいた施設はありません">💤</span>}
+              </div>
+              <p className="roll-hint">この目の施設がうごいたよ！</p>
+              <div className="roll-breakdown" aria-label="コインの内訳">
+                {rollIncomeByPlayer.length > 0
+                  ? rollIncomeByPlayer.map((group) => (
+                      <article className="income-player" key={group.playerId}>
+                        <strong>{group.playerName} <span>🪙 +{group.amount}</span></strong>
+                        <ul>
+                          {group.lines.map((line, index) => (
+                            <li key={`${line.sourceId}-${index}`}>
+                              <span className="income-source">
+                                <span aria-hidden="true">{line.icon}</span>
+                                {line.sourceName}
+                              </span>
+                              <span className="income-detail">
+                                {line.baseAmount > 0 && <small>基本 +{line.baseAmount}</small>}
+                                {line.comboAmount > 0 && <small>コンボ +{line.comboAmount}</small>}
+                                {line.projectAmount > 0 && <small>目標 +{line.projectAmount}</small>}
+                              </span>
+                              <b>+{line.amount}</b>
+                            </li>
+                          ))}
+                        </ul>
+                      </article>
+                    ))
+                  : <p className="no-income">今回はコインをもらえる施設がなかったよ。</p>}
+              </div>
+            </section>
+          )}
+          <div className={`roll-action ${game.phase === 'roll' ? 'roll-action-ready' : 'roll-action-complete'}`}>
+            <div>
+              <span className="roll-action-icon" aria-hidden="true">🎲</span>
+              <h3>{game.phase === 'roll' ? 'サイコロをひとつふろう' : 'サイコロをふったよ！'}</h3>
+              <p>{game.phase === 'roll' ? 'でた目の施設から、コインがもらえるよ。' : '出目とコインを見ながら、施設をえらぼう。'}</p>
+            </div>
+            {game.phase === 'roll'
+              ? currentPlayerCanAct
+                ? (
+                  <button
+                    className="button primary"
+                    onClick={() => dispatch((state) => {
+                      const next = rollDice(state)
+                      playSound('dice')
+                      if (next.lastRoll?.income?.length) {
+                        playSound('coin')
+                      }
+                      return next
+                    })}
+                  >
+                    🎲 ふる！
+                  </button>
+                )
+                : (
+                  <span className="waiting-message">
+                    {cpuPaused ? '⏸️ おやすみ中' : '🤖 ロボットが考え中…'}
+                  </span>
+                )
+              : (
+                <span className="roll-complete-badge">✅ 出目 {game.lastRoll?.value ?? '—'}</span>
+              )}
           </div>
         </section>
       )}
@@ -890,7 +1014,7 @@ function App() {
             const rank = playerRanks.get(player.id) ?? index + 1
             return (
             <article
-              className={`player-card ${index === game.currentPlayerIndex && game.phase !== 'gameover' ? 'is-active' : ''}`}
+              className={`player-card player-color-${index % 4} ${index === game.currentPlayerIndex && game.phase !== 'gameover' ? 'is-active' : ''}`}
               key={player.id}
             >
               <div className="player-card-top">
@@ -943,82 +1067,15 @@ function App() {
         </div>
       </section>
 
-      {game.phase !== 'gameover' && (
+      {game.phase === 'build' && (
         <section className="action-section">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">🌟 あなたのばん</p>
-              <h2>{game.phase === 'roll' ? 'サイコロ' : 'なにをする？'}</h2>
+              <p className="eyebrow">🏗️ {currentPlayer?.name ?? 'プレイヤー'}がつくる番</p>
+              <h2>なにをする？</h2>
             </div>
-            <span className="phase-pill">{game.phase === 'roll' ? '1️⃣ ふる' : '2️⃣ えらぶ'}</span>
+            <span className="phase-pill">2️⃣ えらぶ</span>
           </div>
-
-          {game.phase === 'roll' && (
-            <>
-              <section className="roll-forecast" aria-labelledby="roll-forecast-title">
-                <div className="forecast-heading">
-                  <div>
-                    <p className="eyebrow">🔎 ふる前の予想</p>
-                    <h3 id="roll-forecast-title">どの目がでると、どうなる？</h3>
-                  </div>
-                  {bestForecast > 0 && (
-                    <span className="forecast-maximum">いちばん多い目 🪙 +{bestForecast}</span>
-                  )}
-                </div>
-                <p className="forecast-help">今の街で、みんながもらえるコインを見てみよう。</p>
-                <div className="roll-forecast-grid">
-                  {rollForecast.map(({ value, income, currentIncome, otherIncome }) => (
-                    <article
-                      className={`forecast-card ${currentIncome === bestForecast && bestForecast > 0 ? 'is-best' : ''}`}
-                      key={value}
-                      aria-label={`${value}の目。${currentPlayer?.name ?? 'この人'}は${currentIncome}コイン${otherIncome > 0 ? `、ほかの人は${otherIncome}コイン` : ''}`}
-                    >
-                      <DieFace value={value} />
-                      <strong>🪙 +{currentIncome}</strong>
-                      <small>この人</small>
-                      {otherIncome > 0 && <span className="forecast-others">ほか +{otherIncome}</span>}
-                      {income.length > 0 ? (
-                        <span className="forecast-icons" aria-hidden="true">
-                          {income.slice(0, 3).map((line, index) => (
-                            <span key={`${line.playerId}-${line.sourceId}-${index}`} title={line.sourceName}>
-                              {line.icon}
-                            </span>
-                          ))}
-                          {income.length > 3 && <small>+{income.length - 3}</small>}
-                        </span>
-                      ) : <span className="forecast-none">💤</span>}
-                    </article>
-                  ))}
-                </div>
-              </section>
-              <div className="roll-action">
-                <div>
-                  <span className="roll-action-icon" aria-hidden="true">🎲</span>
-                  <h3>サイコロをひとつふろう</h3>
-                  <p>でた目の施設から、コインがもらえるよ。</p>
-                </div>
-                {currentPlayerCanAct ? (
-                  <button
-                    className="button primary"
-                    onClick={() => dispatch((state) => {
-                      const next = rollDice(state)
-                      playSound('dice')
-                      if (next.lastRoll?.income?.length) {
-                        playSound('coin')
-                      }
-                      return next
-                    })}
-                  >
-                    🎲 ふる！
-                  </button>
-                ) : (
-                  <span className="waiting-message">
-                    {cpuPaused ? '⏸️ おやすみ中' : '🤖 ロボットが考え中…'}
-                  </span>
-                )}
-              </div>
-            </>
-          )}
 
           {game.phase === 'build' && (
             <>
@@ -1033,7 +1090,7 @@ function App() {
                     </span>
                   </div>
                   <div className="market-grid">
-                    {BUILDINGS.map((card) => {
+                    {availableBuildings.map((card) => {
                       const cost = Math.max(
                         1,
                         card.cost -
@@ -1042,6 +1099,7 @@ function App() {
                       )
                       const stock = game.supply[card.id] ?? 0
                       const isTriggered = activatedBuildings.some((entry) => entry.id === card.id)
+                      const expectedIncome = getExpectedBuildingIncomePerRound(game, card.id)
                       return (
                         <article className={`market-card tag-${card.tag} ${isTriggered ? 'is-triggered' : ''}`} key={card.id}>
                           <div className="market-card-top">
@@ -1055,7 +1113,7 @@ function App() {
                             {recommendedBuildingId === card.id && (
                               <span
                                 className="recommended-badge"
-                                title="サイコロ1回あたりの追加収入を、建設費で比べたおすすめ"
+                                title="1周あたりの追加収入を、建設費で比べたおすすめ"
                               >
                                 ⭐ おすすめ
                               </span>
@@ -1073,6 +1131,10 @@ function App() {
                             <span className="base-income" role="img" aria-label={`基本の収入 ${card.effect.amount}コイン`}>
                               🪙 +{card.effect.amount}
                             </span>
+                          </div>
+                          <div className="expected-income" aria-label={`建てたとき、1周で約${expectedIncome.toFixed(1)}コインの収入`}>
+                            <span>🎲 1周のよそう</span>
+                            <strong>🪙 +{expectedIncome.toFixed(1)}</strong>
                           </div>
                           <ComboIcons card={card} buildings={currentPlayer.buildings} />
                           <p className="card-description">{card.description}</p>

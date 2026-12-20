@@ -1,4 +1,4 @@
-import { BUILDINGS, PROJECTS } from './cards'
+import { PROJECTS, getBuildingsForMarketSize } from './cards'
 import type { BuildingCardId, ProjectCardId } from './cards'
 import type { GameState } from './types'
 
@@ -28,7 +28,7 @@ export function chooseCpuAction(state: GameState): CpuChoice {
     return { kind: 'project', id: affordableProject.id }
   }
 
-  const affordableBuilding = BUILDINGS
+  const affordableBuilding = getBuildingsForMarketSize(state.marketSize)
     .filter(
       (card) =>
         (state.supply[card.id] ?? 0) > 0 &&
@@ -46,7 +46,7 @@ export function chooseCpuAction(state: GameState): CpuChoice {
       ((card.combo ?? []).some(
         (combo) => (player.buildings[combo.buildingId] ?? 0) > 0,
       ) ||
-        BUILDINGS.some(
+        getBuildingsForMarketSize(state.marketSize).some(
           (ownedCard) =>
             (player.buildings[ownedCard.id] ?? 0) > 0 &&
             (ownedCard.combo ?? []).some(

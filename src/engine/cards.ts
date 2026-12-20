@@ -1,4 +1,4 @@
-import type { BuildingCard, ProjectCard } from './types'
+import type { BuildingCard, MarketSize, ProjectCard } from './types'
 
 export const BUILDINGS = [
   {
@@ -29,7 +29,7 @@ export const BUILDINGS = [
     id: 'kindergarten',
     name: '幼稚園',
     icon: '🧸',
-    cost: 3,
+    cost: 2,
     dice: [2],
     activation: 'any',
     tag: 'learning',
@@ -41,7 +41,7 @@ export const BUILDINGS = [
     id: 'elementary_school',
     name: '小学校',
     icon: '🏫',
-    cost: 4,
+    cost: 3,
     dice: [3],
     activation: 'self',
     tag: 'learning',
@@ -53,7 +53,7 @@ export const BUILDINGS = [
     id: 'gymnasium',
     name: '体育館',
     icon: '🏀',
-    cost: 3,
+    cost: 2,
     dice: [3],
     activation: 'any',
     tag: 'sports',
@@ -65,7 +65,7 @@ export const BUILDINGS = [
     id: 'library',
     name: '図書館',
     icon: '📚',
-    cost: 4,
+    cost: 2,
     dice: [4],
     activation: 'any',
     tag: 'learning',
@@ -77,7 +77,7 @@ export const BUILDINGS = [
     id: 'bakery',
     name: 'パン屋',
     icon: '🥖',
-    cost: 2,
+    cost: 1,
     dice: [4],
     activation: 'self',
     tag: 'food',
@@ -89,7 +89,7 @@ export const BUILDINGS = [
     id: 'bus_stop',
     name: 'バス停',
     icon: '🚌',
-    cost: 3,
+    cost: 2,
     dice: [5],
     activation: 'any',
     tag: 'transport',
@@ -104,7 +104,7 @@ export const BUILDINGS = [
     id: 'supermarket',
     name: 'スーパー',
     icon: '🛒',
-    cost: 4,
+    cost: 3,
     dice: [5],
     activation: 'self',
     tag: 'food',
@@ -116,7 +116,7 @@ export const BUILDINGS = [
     id: 'hospital',
     name: '病院',
     icon: '🏥',
-    cost: 5,
+    cost: 3,
     dice: [6],
     activation: 'any',
     tag: 'health',
@@ -128,7 +128,7 @@ export const BUILDINGS = [
     id: 'pharmacy',
     name: '薬局',
     icon: '💊',
-    cost: 3,
+    cost: 1,
     dice: [6],
     activation: 'self',
     tag: 'health',
@@ -191,6 +191,50 @@ export const PROJECTS = [
 
 export type BuildingCardId = (typeof BUILDINGS)[number]['id']
 export type ProjectCardId = (typeof PROJECTS)[number]['id']
+
+export const MARKET_BUILDING_IDS: Record<MarketSize, readonly BuildingCardId[]> = {
+  small: [
+    'park',
+    'flowerbed',
+    'kindergarten',
+    'elementary_school',
+    'bakery',
+    'bus_stop',
+    'hospital',
+    'pharmacy',
+  ],
+  medium: [
+    'park',
+    'flowerbed',
+    'kindergarten',
+    'elementary_school',
+    'bakery',
+    'bus_stop',
+    'hospital',
+    'pharmacy',
+    'library',
+    'supermarket',
+  ],
+  large: BUILDINGS.map((card) => card.id),
+}
+
+export const MARKET_SIZE_OPTIONS: {
+  id: MarketSize
+  label: string
+  icon: string
+  description: string
+}[] = [
+  { id: 'small', label: '小さな街', icon: '🏡', description: 'カード少なめ' },
+  { id: 'medium', label: '中くらい', icon: '🏘️', description: 'ほどよい種類' },
+  { id: 'large', label: '大きな街', icon: '🌆', description: 'ぜんぶの施設' },
+]
+
+export function getBuildingsForMarketSize(
+  size: MarketSize = 'large',
+): readonly (typeof BUILDINGS)[number][] {
+  const activeIds = MARKET_BUILDING_IDS[size]
+  return BUILDINGS.filter((card) => activeIds.includes(card.id))
+}
 
 export function getBuildingCard(id: string): BuildingCard | undefined {
   return BUILDINGS.find((card) => card.id === id)

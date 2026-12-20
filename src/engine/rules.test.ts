@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BUILDINGS } from './cards'
+import { BUILDINGS, MARKET_BUILDING_IDS } from './cards'
 import { createGame, undoGame } from './gameState'
 import {
   calculateRollIncome,
+  getExpectedBuildingIncomePerRound,
   getRecommendedBuildingId,
   passTurn,
   purchaseBuilding,
@@ -27,6 +28,23 @@ describe('game rules', () => {
 
     expect(values.every((value) => Number.isInteger(value) && value >= 1 && value <= 6)).toBe(true)
     expect(new Set(values)).toEqual(new Set([1, 2, 3, 4, 5, 6]))
+  })
+
+  it('sets the shop card count from the selected town size', () => {
+    const setups = [
+      { name: 'Aoi', isCpu: false },
+      { name: 'Ren', isCpu: false },
+    ]
+    const small = createGame(setups)
+    const medium = createGame(setups, 'medium')
+    const large = createGame(setups, 'large')
+
+    expect(MARKET_BUILDING_IDS.small).toHaveLength(8)
+    expect(MARKET_BUILDING_IDS.medium).toHaveLength(10)
+    expect(MARKET_BUILDING_IDS.large).toHaveLength(12)
+    expect(small.supply.library).toBe(0)
+    expect(medium.supply.library).toBe(20)
+    expect(large.supply.police_box).toBe(20)
   })
 
   it('pays every player when their park matches a single die', () => {
@@ -84,11 +102,49 @@ describe('game rules', () => {
       3,
     )
 
-    expect(getRecommendedBuildingId(state)).toBe('flowerbed')
+    expect(getRecommendedBuildingId(state)).toBe('kindergarten')
     expect(getRecommendedBuildingId({
       ...state,
       supply: { ...state.supply, flowerbed: 0 },
     })).not.toBe('flowerbed')
+  })
+
+  it('shows expected building income across every player turn in a round', () => {
+    const twoPlayers = withCurrentPlayerCoins(
+      createGame([
+        { name: 'Aoi', isCpu: false },
+        { name: 'Ren', isCpu: false },
+      ]),
+      10,
+    )
+    const fourPlayers = withCurrentPlayerCoins(
+      createGame([
+        { name: 'Aoi', isCpu: false },
+        { name: 'Ren', isCpu: false },
+        { name: 'Mio', isCpu: false },
+        { name: 'Sora', isCpu: false },
+      ]),
+      10,
+    )
+
+    expect(getExpectedBuildingIncomePerRound(twoPlayers, 'kindergarten')).toBeCloseTo(1)
+    expect(getExpectedBuildingIncomePerRound(fourPlayers, 'kindergarten')).toBeCloseTo(2)
+    expect(getExpectedBuildingIncomePerRound(twoPlayers, 'library')).toBe(0)
+  })
+
+  it('does not allow buying a facility outside the selected town size', () => {
+    const state = withCurrentPlayerCoins(
+      createGame([
+        { name: 'Aoi', isCpu: false },
+        { name: 'Ren', isCpu: false },
+      ]),
+      10,
+    )
+
+    expect(() => purchaseBuilding({
+      ...state,
+      supply: { ...state.supply, library: 20 },
+    }, 'library')).toThrow('この街のお店にありません')
   })
 
   it('activates the flowerbed only on the current player’s turn and adds its park combo', () => {
@@ -158,7 +214,7 @@ describe('game rules', () => {
     const state = createGame([
       { name: 'Aoi', isCpu: false },
       { name: 'Ren', isCpu: false },
-    ])
+    ], 'large')
     const player = state.players[0]
     if (!player) {
       throw new Error('test player is missing')
@@ -237,7 +293,7 @@ describe('game rules', () => {
 
     const result = purchaseBuilding(state, 'kindergarten')
 
-    expect(result.players[0]?.coins).toBe(0)
+    expect(result.players[0]?.coins).toBe(1)
     expect(result.players[0]?.buildings.kindergarten).toBe(1)
     expect(result.supply.kindergarten).toBe(19)
     expect(result.currentPlayerIndex).toBe(1)
@@ -291,7 +347,7 @@ describe('game rules', () => {
 
     const result = purchaseBuilding({ ...state, players }, 'kindergarten')
 
-    expect(result.players[0]?.coins).toBe(0)
+    expect(result.players[0]?.coins).toBe(1)
     expect(result.players[0]?.supportTicket).toBe(false)
     expect(result.players[0]?.buildings.kindergarten).toBe(1)
   })
@@ -379,6 +435,7 @@ describe('game rules', () => {
     expect(result.phase).toBe('build')
     expect(result.currentPlayerIndex).toBe(0)
     expect(result.lastRoll?.value).toBe(1)
+    expect(result.marketSize).toBe('small')
   })
 
   it('undoes a purchase without retaining its cost or stock change', () => {

@@ -1,7 +1,8 @@
-import { BUILDINGS, PROJECTS } from './cards'
+import { BUILDINGS, MARKET_BUILDING_IDS, PROJECTS } from './cards'
 import type {
   GameSnapshot,
   GameState,
+  MarketSize,
   PlayerSetup,
   PlayerState,
 } from './types'
@@ -18,8 +19,14 @@ function createProjects(): PlayerState['projects'] {
   return Object.fromEntries(PROJECTS.map((project) => [project.id, false]))
 }
 
-function createSupply(): GameState['supply'] {
-  return Object.fromEntries(BUILDINGS.map((card) => [card.id, STARTING_SUPPLY]))
+function createSupply(marketSize: MarketSize): GameState['supply'] {
+  const activeIds = MARKET_BUILDING_IDS[marketSize]
+  return Object.fromEntries(
+    BUILDINGS.map((card) => [
+      card.id,
+      activeIds.includes(card.id) ? STARTING_SUPPLY : 0,
+    ]),
+  )
 }
 
 export function snapshotGame(state: GameState): GameSnapshot {
@@ -39,12 +46,16 @@ export function snapshotGame(state: GameState): GameSnapshot {
       projects: { ...player.projects },
     })),
     supply: { ...state.supply },
+    marketSize: state.marketSize,
     winnerId: state.winnerId,
     logs: state.logs.map((log) => ({ ...log })),
   }
 }
 
-export function createGame(setups: PlayerSetup[]): GameState {
+export function createGame(
+  setups: PlayerSetup[],
+  marketSize: MarketSize = 'small',
+): GameState {
   if (setups.length < 2 || setups.length > 4) {
     throw new Error('プレイヤーは2〜4人で設定してください。')
   }
@@ -76,7 +87,8 @@ export function createGame(setups: PlayerSetup[]): GameState {
     currentPlayerIndex: 0,
     lastRoll: null,
     players,
-    supply: createSupply(),
+    supply: createSupply(marketSize),
+    marketSize,
     winnerId: null,
     logs: [{ id: 'log-1', text: 'あかりのまちへようこそ！さいしょのばんです。', turn: 1 }],
     undoStack: [],
