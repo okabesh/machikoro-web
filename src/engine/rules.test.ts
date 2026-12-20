@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BUILDINGS } from './cards'
 import { createGame, undoGame } from './gameState'
 import { passTurn, purchaseBuilding, purchaseProject, rollDice } from './rules'
 import type { GameState } from './types'
@@ -14,31 +15,38 @@ function withCurrentPlayerCoins(state: GameState, coins: number): GameState {
 }
 
 describe('game rules', () => {
-  it('pays every player whose buildings match the roll', () => {
+  it('uses only faces on a single standard die', () => {
+    const values = BUILDINGS.flatMap((card) => card.dice)
+
+    expect(values.every((value) => Number.isInteger(value) && value >= 1 && value <= 6)).toBe(true)
+    expect(new Set(values)).toEqual(new Set([1, 2, 3, 4, 5, 6]))
+  })
+
+  it('pays every player when their park matches a single die', () => {
     const state = createGame([
       { name: 'Aoi', isCpu: false },
       { name: 'Ren', isCpu: false },
     ])
 
-    const result = rollDice(state, [2, 2])
+    const result = rollDice(state, 1)
 
-    expect(result.lastRoll?.sum).toBe(4)
+    expect(result.lastRoll?.value).toBe(1)
     expect(result.players.map((player) => player.coins)).toEqual([4, 4])
     expect(result.phase).toBe('build')
   })
 
-  it('activates self-only buildings for the roller only', () => {
+  it('activates the flowerbed only on the current player’s turn and adds its park combo', () => {
     const state = createGame([
       { name: 'Aoi', isCpu: false },
       { name: 'Ren', isCpu: false },
     ])
 
-    const result = rollDice(state, [2, 3])
+    const result = rollDice(state, 2)
 
-    expect(result.players.map((player) => player.coins)).toEqual([4, 3])
+    expect(result.players.map((player) => player.coins)).toEqual([5, 3])
   })
 
-  it('counts matching craft buildings for a tag-based payout', () => {
+  it('counts the elementary-school combo once even with duplicate kindergartens', () => {
     const state = createGame([
       { name: 'Aoi', isCpu: false },
       { name: 'Ren', isCpu: false },
@@ -47,15 +55,67 @@ describe('game rules', () => {
     if (!player) {
       throw new Error('test player is missing')
     }
-    player.buildings.kiln = 1
-    player.buildings.wood_yard = 2
+    player.buildings.elementary_school = 1
+    player.buildings.kindergarten = 2
 
-    const result = rollDice(state, [3, 3])
+    const result = rollDice(state, 3)
 
-    expect(result.players[0]?.coins).toBe(9)
+    expect(result.players[0]?.coins).toBe(5)
   })
 
-  it('applies the completed greenhouse project to each facility activation', () => {
+  it('caps the bus-stop combo at one bonus per education facility type', () => {
+    const state = createGame([
+      { name: 'Aoi', isCpu: false },
+      { name: 'Ren', isCpu: false },
+    ])
+    const player = state.players[0]
+    if (!player) {
+      throw new Error('test player is missing')
+    }
+    player.buildings.bus_stop = 1
+    player.buildings.kindergarten = 2
+    player.buildings.elementary_school = 2
+
+    const result = rollDice(state, 5)
+
+    expect(result.players[0]?.coins).toBe(6)
+  })
+
+  it('connects the hospital and pharmacy in both directions', () => {
+    const state = createGame([
+      { name: 'Aoi', isCpu: false },
+      { name: 'Ren', isCpu: false },
+    ])
+    const player = state.players[0]
+    if (!player) {
+      throw new Error('test player is missing')
+    }
+    player.buildings.hospital = 1
+    player.buildings.pharmacy = 1
+
+    const result = rollDice(state, 6)
+
+    expect(result.players.map((entry) => entry.coins)).toEqual([8, 3])
+  })
+
+  it('gives the library bonus when the player owns a school', () => {
+    const state = createGame([
+      { name: 'Aoi', isCpu: false },
+      { name: 'Ren', isCpu: false },
+    ])
+    const player = state.players[0]
+    if (!player) {
+      throw new Error('test player is missing')
+    }
+    player.buildings.library = 1
+    player.buildings.elementary_school = 1
+
+    const result = rollDice(state, 4)
+
+    expect(result.players.map((entry) => entry.coins)).toEqual([5, 3])
+  })
+
+  it('applies the greenhouse project bonus to each activated facility', () => {
     const state = createGame([
       { name: 'Aoi', isCpu: false },
       { name: 'Ren', isCpu: false },
@@ -66,19 +126,19 @@ describe('game rules', () => {
     }
     player.projects.sunlit_greenhouse = true
 
-    const result = rollDice(state, [2, 2])
+    const result = rollDice(state, 1)
 
-    expect(result.players[0]?.coins).toBe(5)
-    expect(result.players[1]?.coins).toBe(4)
+    expect(result.players.map((entry) => entry.coins)).toEqual([5, 4])
   })
 
-  it('rejects invalid dice values without changing the state', () => {
+  it('rejects values outside the single die without changing the state', () => {
     const state = createGame([
       { name: 'Aoi', isCpu: false },
       { name: 'Ren', isCpu: false },
     ])
 
-    expect(() => rollDice(state, [0, 7])).toThrow('1〜6の整数')
+    expect(() => rollDice(state, 0)).toThrow('1〜6の整数')
+    expect(() => rollDice(state, 7)).toThrow('1〜6の整数')
     expect(state.phase).toBe('roll')
     expect(state.players[0]?.coins).toBe(3)
   })
@@ -92,11 +152,11 @@ describe('game rules', () => {
       3,
     )
 
-    const result = purchaseBuilding(state, 'wood_yard')
+    const result = purchaseBuilding(state, 'kindergarten')
 
     expect(result.players[0]?.coins).toBe(0)
-    expect(result.players[0]?.buildings.wood_yard).toBe(1)
-    expect(result.supply.wood_yard).toBe(19)
+    expect(result.players[0]?.buildings.kindergarten).toBe(1)
+    expect(result.supply.kindergarten).toBe(19)
     expect(result.currentPlayerIndex).toBe(1)
     expect(result.phase).toBe('roll')
   })
@@ -110,11 +170,27 @@ describe('game rules', () => {
       1,
     )
 
-    expect(() => purchaseBuilding(state, 'glasshouse')).toThrow('必要です')
-    expect(state.supply.glasshouse).toBe(20)
+    expect(() => purchaseBuilding(state, 'hospital')).toThrow('必要です')
+    expect(state.supply.hospital).toBe(20)
   })
 
-  it('ends the game when the last public project is completed', () => {
+  it('pays the festival bonus when the single die shows six', () => {
+    const state = createGame([
+      { name: 'Aoi', isCpu: false },
+      { name: 'Ren', isCpu: false },
+    ])
+    const player = state.players[0]
+    if (!player) {
+      throw new Error('test player is missing')
+    }
+    player.projects.lantern_festival = true
+
+    const result = rollDice(state, 6)
+
+    expect(result.players.map((entry) => entry.coins)).toEqual([6, 3])
+  })
+
+  it('ends the game when the last city goal is completed', () => {
     const state = withCurrentPlayerCoins(
       createGame([
         { name: 'Aoi', isCpu: false },
@@ -142,14 +218,14 @@ describe('game rules', () => {
       { name: 'Aoi', isCpu: false },
       { name: 'Ren', isCpu: false },
     ])
-    const rolled = rollDice(state, [2, 2])
+    const rolled = rollDice(state, 1)
     const passed = passTurn(rolled)
 
     const result = undoGame(passed)
 
     expect(result.phase).toBe('build')
     expect(result.currentPlayerIndex).toBe(0)
-    expect(result.lastRoll?.sum).toBe(4)
+    expect(result.lastRoll?.value).toBe(1)
   })
 
   it('undoes a purchase without retaining its cost or stock change', () => {
@@ -161,12 +237,12 @@ describe('game rules', () => {
       6,
     )
 
-    const bought = purchaseBuilding(state, 'glasshouse')
+    const bought = purchaseBuilding(state, 'hospital')
     const restored = undoGame(bought)
 
     expect(restored.phase).toBe('build')
     expect(restored.players[0]?.coins).toBe(6)
-    expect(restored.players[0]?.buildings.glasshouse).toBe(0)
-    expect(restored.supply.glasshouse).toBe(20)
+    expect(restored.players[0]?.buildings.hospital).toBe(0)
+    expect(restored.supply.hospital).toBe(20)
   })
 })

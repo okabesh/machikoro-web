@@ -2,6 +2,8 @@ import { BUILDINGS, PROJECTS, getBuildingCard, getProjectCard } from './cards'
 import type { BuildingCardId, ProjectCardId } from './cards'
 import { appendSnapshot, snapshotGame } from './gameState'
 import type {
+  Activation,
+  BuildingCard,
   GameLog,
   GameState,
   PlayerState,
@@ -27,17 +29,11 @@ function hasProject(player: PlayerState, id: ProjectCardId): boolean {
 }
 
 function isActivated(
-  activation: 'any' | 'self' | 'neighbor',
+  activation: Activation,
   ownerIndex: number,
   rollerIndex: number,
 ): boolean {
-  if (activation === 'any') {
-    return true
-  }
-
-  return activation === 'self'
-    ? ownerIndex === rollerIndex
-    : ownerIndex !== rollerIndex
+  return activation === 'any' || ownerIndex === rollerIndex
 }
 
 function nextTurn(state: GameState): GameState {
@@ -65,28 +61,17 @@ function finishAction(
 
 export function rollDice(
   state: GameState,
-  values?: readonly [number, number],
+  value?: number,
 ): GameState {
   if (state.phase !== 'roll') {
     throw new Error('サイコロを振れる場面ではありません。')
   }
 
-  const rolledValues: [number, number] =
-    values === undefined
-      ? [
-          Math.floor(Math.random() * 6) + 1,
-          Math.floor(Math.random() * 6) + 1,
-        ]
-      : [values[0], values[1]]
-
-  if (
-    rolledValues.length !== 2 ||
-    rolledValues.some((value) => !Number.isInteger(value) || value < 1 || value > 6)
-  ) {
-    throw new Error('サイコロの値は1〜6の整数を2つ指定してください。')
+  const rolledValue = value ?? Math.floor(Math.random() * 6) + 1
+  if (!Number.isInteger(rolledValue) || rolledValue < 1 || rolledValue > 6) {
+    throw new Error('サイコロの値は1〜6の整数を指定してください。')
   }
 
-  const sum = rolledValues[0] + rolledValues[1]
   const players = state.players.map((player) => ({
     ...player,
     buildings: { ...player.buildings },
@@ -97,7 +82,7 @@ export function rollDice(
   const logs = addLog(
     state.logs,
     state.turnNumber,
-    `${roller.name}の出目は ${rolledValues[0]} と ${rolledValues[1]}（合計 ${sum}）。`,
+    `${roller.name}のサイコロは ${rolledValue}。`,
   )
 
   if (hasProject(roller, 'stone_bridge')) {
@@ -114,7 +99,7 @@ export function rollDice(
 
     for (const card of BUILDINGS) {
       const count = owner.buildings[card.id] ?? 0
-      if (count === 0 || !card.dice.some((value) => value === sum)) {
+      if (count === 0 || !card.dice.some((die) => die === rolledValue)) {
         continue
       }
 
@@ -122,21 +107,18 @@ export function rollDice(
         continue
       }
 
-      let baseIncome: number
-      if (card.effect.kind === 'bank') {
-        baseIncome = card.effect.amount * count
-      } else {
-        const targetTag = card.effect.tag
-        const taggedBuildings = BUILDINGS.reduce(
-          (total, ownedCard) =>
-            total +
-            (ownedCard.tag === targetTag
-              ? owner.buildings[ownedCard.id] ?? 0
-              : 0),
-          0,
-        )
-        baseIncome = card.effect.amount * taggedBuildings * count
-      }
+      const comboBonuses: BuildingCard['combo'] = card.combo
+      const comboIncome = (comboBonuses ?? []).reduce(
+        (total, combo) =>
+          total +
+          Math.min(
+            owner.buildings[combo.buildingId] ?? 0,
+            combo.maxCount ?? 1,
+          ) *
+            combo.amount,
+        0,
+      )
+      const baseIncome = (card.effect.amount + comboIncome) * count
       const projectBonus = hasProject(owner, 'sunlit_greenhouse') ? count : 0
       const income = baseIncome + projectBonus
 
@@ -152,12 +134,12 @@ export function rollDice(
   }
 
   for (const player of players) {
-    if (sum === 7 && hasProject(player, 'lantern_festival')) {
+    if (rolledValue === 6 && hasProject(player, 'lantern_festival')) {
       player.coins += 3
       updatedLogs = addLog(
         updatedLogs,
         state.turnNumber,
-        `${player.name}は灯りの祭りで3コインを得ました。`,
+        `${player.name}はあかりまつりで3コインを得ました。`,
       )
     }
   }
@@ -165,7 +147,7 @@ export function rollDice(
   const next: GameState = {
     ...state,
     phase: 'build',
-    lastRoll: { values: rolledValues, sum },
+    lastRoll: { value: rolledValue },
     players,
     logs: updatedLogs,
   }
@@ -234,12 +216,12 @@ export function purchaseProject(
   projectId: ProjectCardId,
 ): GameState {
   if (state.phase !== 'build') {
-    throw new Error('公共計画を進められる場面ではありません。')
+    throw new Error('街の目標を進められる場面ではありません。')
   }
 
   const project = getProjectCard(projectId)
   if (!project) {
-    throw new Error('選択した公共計画が見つかりません。')
+    throw new Error('選択した街の目標が見つかりません。')
   }
 
   const currentPlayer = state.players[state.currentPlayerIndex]
@@ -276,7 +258,7 @@ export function purchaseProject(
     state.logs,
     state.turnNumber,
     hasWon
-      ? `${buyer.name}がすべての公共計画を完成させました！`
+      ? `${buyer.name}が街の目標をぜんぶ完成させました！`
       : `${buyer.name}は「${project.name}」を完成させました。`,
   )
 
@@ -295,7 +277,7 @@ export function passTurn(state: GameState): GameState {
   const logs = addLog(
     state.logs,
     state.turnNumber,
-    `${state.players[state.currentPlayerIndex]?.name ?? 'プレイヤー'}は建設を見送りました。`,
+    `${state.players[state.currentPlayerIndex]?.name ?? 'プレイヤー'}はおやすみしました。`,
   )
   return finishAction(state, logs)
 }

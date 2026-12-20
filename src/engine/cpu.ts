@@ -35,9 +35,26 @@ export function chooseCpuAction(state: GameState): CpuChoice {
         player.coins >=
           Math.max(1, card.cost - (player.projects.reading_garden ? 1 : 0)),
     )
-    .sort((left, right) => left.cost - right.cost)[0]
+  const comboBuilding = affordableBuilding.find(
+    (card) =>
+      (player.buildings[card.id] ?? 0) === 0 &&
+      ((card.combo ?? []).some(
+        (combo) => (player.buildings[combo.buildingId] ?? 0) > 0,
+      ) ||
+        BUILDINGS.some(
+          (ownedCard) =>
+            (player.buildings[ownedCard.id] ?? 0) > 0 &&
+            (ownedCard.combo ?? []).some(
+              (combo) => combo.buildingId === card.id,
+            ),
+        )),
+  )
+  const cheapestBuilding = affordableBuilding.sort(
+    (left, right) => left.cost - right.cost,
+  )[0]
 
-  return affordableBuilding
-    ? { kind: 'building', id: affordableBuilding.id }
+  const chosenBuilding = comboBuilding ?? cheapestBuilding
+  return chosenBuilding
+    ? { kind: 'building', id: chosenBuilding.id }
     : { kind: 'pass' }
 }

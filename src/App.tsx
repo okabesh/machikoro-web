@@ -4,16 +4,105 @@ import { BUILDINGS, PROJECTS } from './engine/cards'
 import { chooseCpuAction } from './engine/cpu'
 import { createGame, undoGame } from './engine/gameState'
 import { passTurn, purchaseBuilding, purchaseProject, rollDice } from './engine/rules'
-import type { BuildingTag, GameState, PlayerSetup } from './engine/types'
+import type { BuildingCard, GameState, PlayerSetup } from './engine/types'
 import './App.css'
 
-const STORAGE_KEY = 'town-lights-game-v1'
-const TAG_LABELS: Record<BuildingTag, string> = {
-  garden: '園芸',
-  market: '市場',
-  craft: '工芸',
-  service: 'サービス',
-  culture: '文化',
+const STORAGE_KEY = 'town-lights-game-v2'
+const PREVIOUS_STORAGE_KEY = 'town-lights-game-v1'
+const DIE_POSITIONS = [
+  [24, 24],
+  [45, 24],
+  [66, 24],
+  [24, 45],
+  [45, 45],
+  [66, 45],
+  [24, 66],
+  [45, 66],
+  [66, 66],
+] as const
+const DIE_PIPS: Record<number, readonly number[]> = {
+  1: [4],
+  2: [0, 8],
+  3: [0, 4, 8],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+}
+
+function DieFace({
+  value,
+  size = 'small',
+}: {
+  value: number
+  size?: 'small' | 'large'
+}) {
+  const pips = DIE_PIPS[value] ?? []
+  return (
+    <span className={`die-face-wrap die-${size}`} role="img" aria-label={`${value}の目`}>
+      <svg className="die-face" viewBox="0 0 90 90" aria-hidden="true">
+        <rect x="3" y="3" width="84" height="84" rx="18" />
+        {pips.map((pip) => {
+          const position = DIE_POSITIONS[pip]
+          return position ? <circle key={pip} cx={position[0]} cy={position[1]} r="6.5" /> : null
+        })}
+      </svg>
+    </span>
+  )
+}
+
+function ComboIcons({
+  card,
+  buildings,
+}: {
+  card: BuildingCard
+  buildings: Record<string, number>
+}) {
+  if (!card.combo?.length) {
+    return null
+  }
+
+  const bonus = card.combo.reduce((total, combo) => {
+    const count = Math.min(
+      buildings[combo.buildingId] ?? 0,
+      combo.maxCount ?? 1,
+    )
+    return total + count * combo.amount
+  }, 0)
+  const possibleBonus = card.combo.reduce(
+    (total, combo) => total + (combo.maxCount ?? 1) * combo.amount,
+    0,
+  )
+  const partnerCards = card.combo.map((combo) =>
+    BUILDINGS.find((entry) => entry.id === combo.buildingId),
+  )
+  const description = card.combo
+    .map((combo) => {
+      const partner = BUILDINGS.find((entry) => entry.id === combo.buildingId)
+      return partner ? `${partner.name}があると追加コイン` : ''
+    })
+    .filter(Boolean)
+    .join('、')
+
+  return (
+    <div
+      className={`combo-strip ${bonus > 0 ? 'is-ready' : ''}`}
+      role="img"
+      aria-label={`${description}。現在の追加は${bonus}コイン`}
+      title={description}
+    >
+      {partnerCards.map((partner, index) => (
+        <span
+          className={`combo-partner ${buildings[card.combo?.[index]?.buildingId ?? ''] ? 'is-owned' : ''}`}
+          key={partner?.id ?? index}
+          aria-hidden="true"
+        >
+          {partner?.icon ?? '❔'}
+        </span>
+      ))}
+      <span className="combo-arrow" aria-hidden="true">→</span>
+      <span className="combo-reward"><span aria-hidden="true">🪙</span> +{bonus || possibleBonus}</span>
+    </div>
+  )
 }
 
 function isStoredPlayer(value: unknown): boolean {
@@ -54,8 +143,12 @@ function isStoredGame(value: unknown): value is GameState {
 
 function readSavedGame(): { game: GameState | null; warning: string } {
   let raw: string | null
+  let hasPreviousSave = false
   try {
     raw = window.localStorage.getItem(STORAGE_KEY)
+    if (raw === null) {
+      hasPreviousSave = window.localStorage.getItem(PREVIOUS_STORAGE_KEY) !== null
+    }
   } catch (error) {
     if (error instanceof DOMException) {
       return {
@@ -67,7 +160,12 @@ function readSavedGame(): { game: GameState | null; warning: string } {
   }
 
   if (raw === null) {
-    return { game: null, warning: '' }
+    return {
+      game: null,
+      warning: hasPreviousSave
+        ? 'カードが新しくなったので、前のゲームはつづけられません。新しいゲームをはじめてね。'
+        : '',
+    }
   }
 
   let parsed: unknown
@@ -153,22 +251,22 @@ function SetupScreen({
   return (
     <main className="setup-page">
       <header className="brand">
-        <span className="brand-mark" aria-hidden="true">灯</span>
-        <span>灯りの街</span>
+        <span className="brand-mark" aria-hidden="true">🏘️</span>
+        <span>あかりのまち</span>
       </header>
 
       <section className="setup-card">
-        <p className="eyebrow">PASS &amp; PLAY · 2–4 PLAYERS</p>
-        <h1>街に、灯りをともそう。</h1>
+        <p className="eyebrow">🎲 2〜4人であそべる</p>
+        <h1>まちをつくろう！</h1>
         <p className="setup-intro">
-          サイコロの出目で街の施設を動かし、コインを集めて公共計画を完成させましょう。
-          同じ端末で、人間とCPUを自由に組み合わせて遊べます。
+          サイコロをふって、コインをあつめよう。
+          すてきなまちをつくった人のかち！
         </p>
 
         {warning && <p className="notice warning" role="status">{warning}</p>}
 
         <form onSubmit={submit} className="setup-form">
-          <label className="field-label" htmlFor="player-count">プレイ人数</label>
+          <label className="field-label" htmlFor="player-count">なんにんであそぶ？</label>
           <select
             id="player-count"
             value={playerCount}
@@ -182,7 +280,7 @@ function SetupScreen({
           <div className="setup-players">
             {players.map((player, index) => (
               <div className="setup-player" key={index}>
-                <label htmlFor={`player-name-${index}`}>プレイヤー {index + 1}</label>
+                <label htmlFor={`player-name-${index}`}>{index + 1}ばんのなまえ</label>
                 <input
                   id={`player-name-${index}`}
                   value={player.name}
@@ -200,18 +298,18 @@ function SetupScreen({
                       changePlayer(index, { isCpu: event.currentTarget.checked })
                     }
                   />
-                  <span>CPUにする</span>
+                  <span>🤖 ロボットとあそぶ</span>
                 </label>
               </div>
             ))}
           </div>
           <button type="submit" className="button primary wide">
-            ゲームを始める
+            🎉 はじめる！
           </button>
         </form>
 
         <p className="setup-footnote">
-          ゲームの進行状況はこの端末のブラウザーに自動保存されます。
+          💾 あそびのつづきは、この端末にほぞんされます。
         </p>
       </section>
     </main>
@@ -230,23 +328,20 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="dialog-heading">
           <div>
-            <p className="eyebrow">HOW TO PLAY</p>
-            <h2 id="rules-title">遊びかた</h2>
+            <p className="eyebrow">🎲 あそびかた</p>
+            <h2 id="rules-title">4つのステップ</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="閉じる">
+          <button type="button" className="icon-button" onClick={onClose} aria-label="とじる">
             ×
           </button>
         </div>
         <ol className="rules-list">
-          <li><strong>サイコロを振る</strong><span>2個の合計に一致する施設が発動します。</span></li>
-          <li><strong>コインを集める</strong><span>施設の条件に応じて銀行からコインを受け取ります。</span></li>
-          <li><strong>街を育てる</strong><span>施設を1軒建てるか、公共計画を1件完成させます。建設を見送ることもできます。</span></li>
-          <li><strong>街の未来を完成させる</strong><span>4つの公共計画をすべて完成させた人が勝者です。</span></li>
+          <li><span className="rule-picture" aria-hidden="true">🎲</span><strong>サイコロをふる</strong><span>でた目と同じ施設がうごくよ。</span></li>
+          <li><span className="rule-picture" aria-hidden="true">🪙</span><strong>コインをもらう</strong><span>施設のコンボで、もっともらえるよ。</span></li>
+          <li><span className="rule-picture" aria-hidden="true">🏗️</span><strong>まちをそだてる</strong><span>施設を1つたてるか、街の目標を1つすすめよう。</span></li>
+          <li><span className="rule-picture" aria-hidden="true">🏆</span><strong>街の目標を4つ完成！</strong><span>いちばんはやく完成した人のかち！</span></li>
         </ol>
-        <p className="rules-note">
-          施設の収入は銀行からのみです。手番の順番で各施設を解決し、CPUは少し待ってから行動します。
-        </p>
-        <button type="button" className="button primary wide" onClick={onClose}>ゲームに戻る</button>
+        <button type="button" className="button primary wide" onClick={onClose}>あそびにもどる</button>
       </section>
     </div>
   )
@@ -327,11 +422,12 @@ function App() {
   }
 
   function resetGame() {
-    if (!window.confirm('現在のゲームを保存データごと消して、新しく始めますか？')) {
+    if (!window.confirm('いまのあそびをけして、さいしょからはじめる？')) {
       return
     }
     try {
       window.localStorage.removeItem(STORAGE_KEY)
+      window.localStorage.removeItem(PREVIOUS_STORAGE_KEY)
       setGame(null)
       setActionError('')
       setStorageWarning('')
@@ -356,24 +452,35 @@ function App() {
   const winner = game.players.find((player) => player.id === game.winnerId)
   const currentPlayerCanAct = currentPlayer !== undefined && !currentPlayer.isCpu
   const projectDiscount = currentPlayer?.projects.reading_garden === true
+  const activatedBuildings = game.lastRoll
+    ? BUILDINGS.filter(
+        (card) =>
+          card.dice.some((value) => value === game.lastRoll?.value) &&
+          game.players.some(
+            (player, index) =>
+              (player.buildings[card.id] ?? 0) > 0 &&
+              (card.activation === 'any' || index === game.currentPlayerIndex),
+          ),
+      )
+    : []
 
   return (
     <main className="game-shell">
       <header className="game-header">
-        <a className="brand" href="./" aria-label="灯りの街 ホーム">
-          <span className="brand-mark" aria-hidden="true">灯</span>
-          <span>灯りの街</span>
+        <a className="brand" href="./" aria-label="あかりのまち ホーム">
+          <span className="brand-mark" aria-hidden="true">🏘️</span>
+          <span>あかりのまち</span>
         </a>
         <div className="header-actions">
-          <button className="button subtle" onClick={() => setShowRules(true)}>遊びかた</button>
+          <button className="button subtle" onClick={() => setShowRules(true)}>📖 あそびかた</button>
           <button
             className="button subtle"
             onClick={() => dispatch(undoGame)}
             disabled={game.undoStack.length === 0}
           >
-            1手戻す
+            ↩️ ひとつもどる
           </button>
-          <button className="button subtle" onClick={resetGame}>新しいゲーム</button>
+          <button className="button subtle" onClick={resetGame}>🔄 はじめから</button>
         </div>
       </header>
 
@@ -386,12 +493,10 @@ function App() {
 
       <section className="turn-banner">
         <div className="turn-copy">
-          <p className="eyebrow">
-            {game.phase === 'gameover' ? 'GAME COMPLETE' : `ROUND ${game.turnNumber}`}
-          </p>
+          <p className="eyebrow">{game.phase === 'gameover' ? '🏆 ゲームおわり' : `${game.turnNumber}かいめ`}</p>
           <h1>
             {winner
-              ? `${winner.name}の街に、灯りがともりました。`
+              ? `${winner.name}のかち！`
               : currentPlayer
                 ? `${currentPlayer.name}の手番`
                 : 'ゲーム進行中'}
@@ -399,33 +504,33 @@ function App() {
           {!winner && currentPlayer && (
             <p className="turn-description">
               {game.phase === 'roll'
-                ? 'サイコロを振って、街の施設を動かしましょう。'
-                : '施設を建てるか、公共計画を進めましょう。'}
+                ? 'サイコロをふってみよう！'
+                : '施設をたてる？街の目標をすすめる？'}
             </p>
           )}
         </div>
         {currentPlayer && !winner && (
           <div className="turn-meta">
             <span className={`player-badge ${currentPlayer.isCpu ? 'cpu' : ''}`}>
-              {currentPlayer.isCpu ? 'CPU' : '人間'}
+              {currentPlayer.isCpu ? '🤖 ロボット' : '🙂 にんげん'}
             </span>
-            <span className="coin-total"><span aria-hidden="true">◉</span> {currentPlayer.coins}</span>
+            <span className="coin-total"><span aria-hidden="true">🪙</span> {currentPlayer.coins}</span>
           </div>
         )}
       </section>
 
       {isCpuTurn && (
-        <section className="cpu-controls" aria-label="CPUの動作設定">
-          <span>CPUのテンポ</span>
+        <section className="cpu-controls" aria-label="ロボットのうごかしかた">
+          <span>ロボット</span>
           <button className="button small" onClick={() => setCpuPaused((paused) => !paused)}>
-            {cpuPaused ? '再開' : '一時停止'}
+            {cpuPaused ? '▶️ つづける' : '⏸️ まつ'}
           </button>
           <button className="button small" onClick={() => setFastForward((fast) => !fast)}>
-            {fastForward ? '通常速度' : '早送り'}
+            {fastForward ? '🐢 ゆっくり' : '⚡ はやく'}
           </button>
           {cpuPaused && (
             <button className="button small primary" onClick={() => dispatch(stepCpu)}>
-              CPUを1アクション進める
+              1つすすめる
             </button>
           )}
         </section>
@@ -433,26 +538,29 @@ function App() {
 
       {game.lastRoll && (
         <section className="roll-result" aria-live="polite">
-          <div className="dice-pair" aria-label={`出目 ${game.lastRoll.values[0]} と ${game.lastRoll.values[1]}`}>
-            {game.lastRoll.values.map((value, index) => (
-              <span className="die" key={`${game.turnNumber}-${index}`}>{value}</span>
-            ))}
+          <DieFace value={game.lastRoll.value} size="large" />
+          <div className="roll-result-copy">
+            <p className="eyebrow">でた目</p>
+            <strong>{game.lastRoll.value}</strong>
           </div>
-          <div>
-            <p className="eyebrow">LAST ROLL</p>
-            <strong>合計 {game.lastRoll.sum}</strong>
+          <div className="roll-activated-icons" role="group" aria-label="うごいた施設">
+            {activatedBuildings.length > 0
+              ? activatedBuildings.map((card) => (
+                  <span key={card.id} role="img" title={card.name} aria-label={card.name}>{card.icon}</span>
+                ))
+              : <span role="img" aria-label="うごいた施設はありません">💤</span>}
           </div>
-          <p className="roll-hint">発動した施設の収入はログに表示されます。</p>
+          <p className="roll-hint">この目の施設がうごいたよ！</p>
         </section>
       )}
 
       <section className="board-section">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">NEIGHBORHOOD</p>
-            <h2>街のようす</h2>
+            <p className="eyebrow">🏘️ みんなのまち</p>
+            <h2>プレイヤー</h2>
           </div>
-          <span className="muted">{game.players.length}人でプレイ中</span>
+          <span className="muted">{game.players.length}人であそんでいるよ</span>
         </div>
         <div className="player-grid">
           {game.players.map((player, index) => (
@@ -462,31 +570,35 @@ function App() {
             >
               <div className="player-card-top">
                 <div>
-                  <span className="player-number">PLAYER {index + 1}</span>
+                  <span className="player-number">{index + 1}ばん</span>
                   <h3>{player.name}</h3>
                 </div>
                 <span className={`player-badge ${player.isCpu ? 'cpu' : ''}`}>
-                  {player.isCpu ? 'CPU' : '人間'}
+                  {player.isCpu ? '🤖 ロボット' : '🙂 にんげん'}
                 </span>
               </div>
-              <p className="player-coins"><span aria-hidden="true">◉</span> {player.coins} <small>コイン</small></p>
+              <p className="player-coins"><span aria-hidden="true">🪙</span> {player.coins} <small>コイン</small></p>
               <div className="progress-label">
-                <span>公共計画</span>
+                <span>🏆 街の目標</span>
                 <strong>{PROJECTS.filter((project) => player.projects[project.id]).length} / {PROJECTS.length}</strong>
               </div>
-              <div className="project-progress" aria-label={`公共計画 ${PROJECTS.filter((project) => player.projects[project.id]).length} / ${PROJECTS.length}`}>
+              <div className="project-progress" role="group" aria-label={`街の目標 ${PROJECTS.filter((project) => player.projects[project.id]).length} / ${PROJECTS.length}`}>
                 {PROJECTS.map((project) => (
                   <span
                     className={player.projects[project.id] ? 'project-dot complete' : 'project-dot'}
                     key={project.id}
                     title={project.name}
-                  />
+                    role="img"
+                    aria-label={`${project.name}${player.projects[project.id] ? 'できた' : 'まだ'}`}
+                  >
+                    {project.icon}
+                  </span>
                 ))}
               </div>
               <div className="owned-buildings">
                 {BUILDINGS.filter((card) => player.buildings[card.id] > 0).map((card) => (
-                  <span className="owned-chip" key={card.id}>
-                    {card.name}<b>×{player.buildings[card.id]}</b>
+                  <span className="owned-chip" key={card.id} title={card.name} aria-label={`${card.name} ${player.buildings[card.id]}こ`}>
+                    <span aria-hidden="true">{card.icon}</span><b>×{player.buildings[card.id]}</b>
                   </span>
                 ))}
               </div>
@@ -499,25 +611,26 @@ function App() {
         <section className="action-section">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">YOUR MOVE</p>
-              <h2>{game.phase === 'roll' ? 'サイコロ' : '街を育てる'}</h2>
+              <p className="eyebrow">🌟 あなたのばん</p>
+              <h2>{game.phase === 'roll' ? 'サイコロ' : 'なにをする？'}</h2>
             </div>
-            <span className="phase-pill">{game.phase === 'roll' ? '1 / 2 · 出目' : '2 / 2 · 建設'}</span>
+            <span className="phase-pill">{game.phase === 'roll' ? '1️⃣ ふる' : '2️⃣ えらぶ'}</span>
           </div>
 
           {game.phase === 'roll' && (
             <div className="roll-action">
               <div>
-                <h3>2個のサイコロを振る</h3>
-                <p>出目に合う施設が、持ち主ごとにコインを生み出します。</p>
+                <span className="roll-action-icon" aria-hidden="true">🎲</span>
+                <h3>サイコロをひとつふろう</h3>
+                <p>でた目の施設から、コインがもらえるよ。</p>
               </div>
               {currentPlayerCanAct ? (
                 <button className="button primary" onClick={() => dispatch(rollDice)}>
-                  サイコロを振る
+                  🎲 ふる！
                 </button>
               ) : (
                 <span className="waiting-message">
-                  {cpuPaused ? '一時停止中' : 'CPUが考えています…'}
+                  {cpuPaused ? '⏸️ おやすみ中' : '🤖 ロボットが考え中…'}
                 </span>
               )}
             </div>
@@ -528,40 +641,56 @@ function App() {
               {currentPlayerCanAct ? (
                 <>
                   <div className="market-heading">
-                    <h3>施設を建てる</h3>
-                    <span>手番に1軒 · 建設費は銀行へ</span>
+                    <h3>🏘️ たてたい施設をえらぼう</h3>
+                    <span>1回に1つ · コインをつかうよ</span>
                   </div>
                   <div className="market-grid">
                     {BUILDINGS.map((card) => {
                       const cost = Math.max(1, card.cost - (projectDiscount ? 1 : 0))
                       const stock = game.supply[card.id] ?? 0
+                      const isTriggered = activatedBuildings.some((entry) => entry.id === card.id)
                       return (
-                        <article className="market-card" key={card.id}>
+                        <article className={`market-card tag-${card.tag} ${isTriggered ? 'is-triggered' : ''}`} key={card.id}>
                           <div className="market-card-top">
-                            <span className={`tag tag-${card.tag}`}>{TAG_LABELS[card.tag]}</span>
-                            <span className="dice-range">{card.dice.join(' / ')}</span>
+                            <span className="building-icon" aria-hidden="true">{card.icon}</span>
+                            <span className="card-cost" aria-label={`${cost}コイン`}>
+                              <span aria-hidden="true">🪙</span> {cost}
+                            </span>
                           </div>
                           <h4>{card.name}</h4>
-                          <p>{card.description}</p>
+                          <div className="card-trigger">
+                            <span className="trigger-dice" role="img" aria-label={`出目 ${card.dice.join(' または ')}`}>
+                              {card.dice.map((value) => <DieFace value={value} key={value} />)}
+                            </span>
+                            <span className="trigger-player" role="img" aria-label={card.activation === 'any' ? 'だれかの番' : '自分の番'}>
+                              <span aria-hidden="true">{card.activation === 'any' ? '👥' : '🙋'}</span>
+                              <small>{card.activation === 'any' ? 'みんな' : 'じぶん'}</small>
+                            </span>
+                            <span className="base-income" role="img" aria-label={`基本の収入 ${card.effect.amount}コイン`}>
+                              🪙 +{card.effect.amount}
+                            </span>
+                          </div>
+                          <ComboIcons card={card} buildings={currentPlayer.buildings} />
+                          <p className="card-description sr-only">{card.description}</p>
                           <div className="market-card-bottom">
-                            <span className="price">{cost}<small> coin</small></span>
                             <button
-                              className="button small"
+                              className="button build-button"
                               disabled={currentPlayer.coins < cost || stock === 0}
                               onClick={() => dispatch((state) => purchaseBuilding(state, card.id))}
+                              aria-label={`${card.name}を${cost}コインでたてる`}
                             >
-                              {stock === 0 ? '品切れ' : '建てる'}
+                              {stock === 0 ? '売り切れ' : '🏗️ たてる'}
                             </button>
                           </div>
-                          <span className="stock-count">残り {stock}</span>
+                          <span className="stock-count" aria-label={`のこり${stock}こ`}>残り {stock}</span>
                         </article>
                       )
                     })}
                   </div>
 
                   <div className="market-heading projects-heading">
-                    <h3>公共計画を進める</h3>
-                    <span>計画をすべて完成させると勝利</span>
+                    <h3>🏆 街の目標をすすめよう</h3>
+                    <span>4つできたら、かち！</span>
                   </div>
                   <div className="project-grid">
                     {PROJECTS.map((project) => {
@@ -569,31 +698,33 @@ function App() {
                       return (
                         <article className={`project-card ${complete ? 'is-complete' : ''}`} key={project.id}>
                           <div className="project-card-top">
-                            <span>{complete ? '完成' : '公共計画'}</span>
-                            <strong>{project.cost} <small>coin</small></strong>
+                            <span>{complete ? '✅ できた！' : '🎯 目標'}</span>
+                            <strong>🪙 {project.cost}</strong>
                           </div>
+                          <span className="project-icon" aria-hidden="true">{project.icon}</span>
                           <h4>{project.name}</h4>
-                          <p>{project.description}</p>
+                          <span className="project-effect" aria-hidden="true">{project.effectIcon}</span>
+                          <p className="sr-only">{project.description}</p>
                           <button
-                            className="button small"
+                            className="button build-button"
                             disabled={complete || currentPlayer.coins < project.cost}
                             onClick={() => dispatch((state) => purchaseProject(state, project.id))}
                           >
-                            {complete ? '完成済み' : '計画を完成'}
+                            {complete ? '✅ できた！' : '🏗️ つくる'}
                           </button>
                         </article>
                       )
                     })}
                   </div>
                   <div className="pass-row">
-                    <p>建設しない場合は手番を終了できます。</p>
-                    <button className="button subtle" onClick={() => dispatch(passTurn)}>今回は見送る</button>
+                    <p>コインがたりないときは、おやすみしてもいいよ。</p>
+                    <button className="button subtle" onClick={() => dispatch(passTurn)}>⏭️ つぎの人へ</button>
                   </div>
                 </>
               ) : (
                 <div className="cpu-build-message">
                   <span className="waiting-pulse" aria-hidden="true" />
-                  <p>{cpuPaused ? '一時停止中。1アクション進めるとCPUが選びます。' : 'CPUが建設先を選んでいます…'}</p>
+                  <p>{cpuPaused ? 'おやすみ中。1つすすめるとロボットがうごくよ。' : '🤖 ロボットがえらんでいるよ…'}</p>
                 </div>
               )}
             </>
@@ -604,15 +735,15 @@ function App() {
       <section className="log-section">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">CITY JOURNAL</p>
-            <h2>街の記録</h2>
+            <p className="eyebrow">📝 できごと</p>
+            <h2>まちのニュース</h2>
           </div>
-          <span className="muted">最新の出来事</span>
+          <span className="muted">あたらしい順</span>
         </div>
         <ol className="log-list">
           {[...game.logs].reverse().slice(0, 12).map((log) => (
             <li key={log.id}>
-              <span className="log-turn">R{log.turn}</span>
+              <span className="log-turn">{log.turn}回目</span>
               <span>{log.text}</span>
             </li>
           ))}
@@ -620,8 +751,8 @@ function App() {
       </section>
 
       <footer className="game-footer">
-        <span>灯りの街 · オリジナルゲーム</span>
-        <span>この端末に自動保存中</span>
+        <span>あかりのまち</span>
+        <span>💾 この端末にほぞん中</span>
       </footer>
 
       {showRules && <RulesDialog onClose={() => setShowRules(false)} />}

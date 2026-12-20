@@ -1,19 +1,30 @@
 export type Phase = 'roll' | 'build' | 'gameover'
-export type BuildingTag = 'garden' | 'market' | 'craft' | 'service' | 'culture'
-export type Activation = 'any' | 'self' | 'neighbor'
+export type BuildingTag =
+  | 'green'
+  | 'learning'
+  | 'transport'
+  | 'food'
+  | 'health'
+  | 'sports'
+  | 'safety'
+export type Activation = 'any' | 'self'
 
-export type BuildingEffect =
-  | { kind: 'bank'; amount: number }
-  | { kind: 'per-tag'; amount: number; tag: BuildingTag }
+export interface ComboBonus {
+  buildingId: string
+  amount: number
+  maxCount?: number
+}
 
 export interface BuildingCard {
   id: string
   name: string
+  icon: string
   cost: number
   dice: readonly number[]
   activation: Activation
   tag: BuildingTag
-  effect: BuildingEffect
+  effect: { kind: 'bank'; amount: number }
+  combo?: readonly ComboBonus[]
   description: string
 }
 
@@ -21,11 +32,13 @@ export type ProjectAbility =
   | 'turn-income'
   | 'build-discount'
   | 'yield-bonus'
-  | 'seven-bonus'
+  | 'six-bonus'
 
 export interface ProjectCard {
   id: string
   name: string
+  icon: string
+  effectIcon: string
   cost: number
   ability: ProjectAbility
   description: string
@@ -47,8 +60,7 @@ export interface PlayerState extends PlayerSetup {
 }
 
 export interface DiceRoll {
-  values: [number, number]
-  sum: number
+  value: number
 }
 
 export interface GameLog {

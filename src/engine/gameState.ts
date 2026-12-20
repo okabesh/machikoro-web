@@ -27,7 +27,7 @@ export function snapshotGame(state: GameState): GameSnapshot {
     phase: state.phase,
     turnNumber: state.turnNumber,
     currentPlayerIndex: state.currentPlayerIndex,
-    lastRoll: state.lastRoll ? { ...state.lastRoll, values: [...state.lastRoll.values] as [number, number] } : null,
+    lastRoll: state.lastRoll ? { ...state.lastRoll } : null,
     players: state.players.map((player) => ({
       ...player,
       buildings: { ...player.buildings },
@@ -51,8 +51,8 @@ export function createGame(setups: PlayerSetup[]): GameState {
     }
 
     const buildings = createBuildings()
-    buildings.rain_cistern = 1
-    buildings.seed_market = 1
+    buildings.park = 1
+    buildings.flowerbed = 1
 
     return {
       id: `player-${index + 1}`,
@@ -72,7 +72,7 @@ export function createGame(setups: PlayerSetup[]): GameState {
     players,
     supply: createSupply(),
     winnerId: null,
-    logs: [{ id: 'log-1', text: '灯りの街へようこそ。最初の手番です。', turn: 1 }],
+    logs: [{ id: 'log-1', text: 'あかりのまちへようこそ！さいしょのばんです。', turn: 1 }],
     undoStack: [],
   }
 }
