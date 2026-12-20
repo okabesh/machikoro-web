@@ -653,6 +653,20 @@ function App() {
 
   const currentPlayer = game?.players[game.currentPlayerIndex]
   const isCpuTurn = currentPlayer?.isCpu === true && game?.phase !== 'gameover'
+  const phase = game?.phase
+  const currentPlayerIndex = game?.currentPlayerIndex
+  const turnNumber = game?.turnNumber
+
+  useEffect(() => {
+    if (phase !== 'roll') {
+      return
+    }
+
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'auto'
+      : 'smooth'
+    window.scrollTo({ top: 0, behavior })
+  }, [currentPlayerIndex, phase, turnNumber])
 
   useEffect(() => {
     if (!game || !isCpuTurn || cpuPaused || game.phase === 'gameover') {
