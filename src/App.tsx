@@ -1161,6 +1161,39 @@ function App() {
             <>
               {currentPlayerCanAct ? (
                 <>
+                  <div className="market-heading projects-heading">
+                    <h3>🏆 コインで街の目標を完成させよう</h3>
+                    <span>4つできたら、かち！</span>
+                  </div>
+                  <div className="project-grid">
+                    {PROJECTS.map((project) => {
+                      const complete = currentPlayer.projects[project.id]
+                      return (
+                        <article className={`project-card ${complete ? 'is-complete' : ''}`} key={project.id}>
+                          <div className="project-card-top">
+                            <span>{complete ? '✅ できた！' : '🎯 目標'}</span>
+                            <strong>🪙 {project.cost}</strong>
+                          </div>
+                          <span className="project-icon" aria-hidden="true">{project.icon}</span>
+                          <h4>{project.name}</h4>
+                          <span className="project-effect" aria-hidden="true">{project.effectIcon}</span>
+                          <p className="sr-only">{project.description}</p>
+                          <button
+                            className="button build-button"
+                            disabled={complete || currentPlayer.coins < project.cost}
+                            onClick={() => dispatch((state) => {
+                              const next = purchaseProject(state, project.id)
+                              playSound(next.phase === 'gameover' ? 'win' : 'build')
+                              return next
+                            })}
+                          >
+                            {complete ? '✅ できた！' : '🏗️ つくる'}
+                          </button>
+                        </article>
+                      )
+                    })}
+                  </div>
+
                   <div className="market-heading">
                     <h3>🏘️ たてたい施設をえらぼう</h3>
                     <span>
@@ -1233,38 +1266,6 @@ function App() {
                     })}
                   </div>
 
-                  <div className="market-heading projects-heading">
-                    <h3>🏆 コインで街の目標を完成させよう</h3>
-                    <span>4つできたら、かち！</span>
-                  </div>
-                  <div className="project-grid">
-                    {PROJECTS.map((project) => {
-                      const complete = currentPlayer.projects[project.id]
-                      return (
-                        <article className={`project-card ${complete ? 'is-complete' : ''}`} key={project.id}>
-                          <div className="project-card-top">
-                            <span>{complete ? '✅ できた！' : '🎯 目標'}</span>
-                            <strong>🪙 {project.cost}</strong>
-                          </div>
-                          <span className="project-icon" aria-hidden="true">{project.icon}</span>
-                          <h4>{project.name}</h4>
-                          <span className="project-effect" aria-hidden="true">{project.effectIcon}</span>
-                          <p className="sr-only">{project.description}</p>
-                          <button
-                            className="button build-button"
-                            disabled={complete || currentPlayer.coins < project.cost}
-                            onClick={() => dispatch((state) => {
-                              const next = purchaseProject(state, project.id)
-                              playSound(next.phase === 'gameover' ? 'win' : 'build')
-                              return next
-                            })}
-                          >
-                            {complete ? '✅ できた！' : '🏗️ つくる'}
-                          </button>
-                        </article>
-                      )
-                    })}
-                  </div>
                   <div className="pass-row">
                     <p>コインがたりないときは、おやすみしてもいいよ。</p>
                     <button className="button subtle" onClick={() => dispatch(passTurn)}>⏭️ つぎの人へ</button>
