@@ -27,7 +27,12 @@ export function snapshotGame(state: GameState): GameSnapshot {
     phase: state.phase,
     turnNumber: state.turnNumber,
     currentPlayerIndex: state.currentPlayerIndex,
-    lastRoll: state.lastRoll ? { ...state.lastRoll } : null,
+    lastRoll: state.lastRoll
+      ? {
+          ...state.lastRoll,
+          income: state.lastRoll.income?.map((line) => ({ ...line })),
+        }
+      : null,
     players: state.players.map((player) => ({
       ...player,
       buildings: { ...player.buildings },

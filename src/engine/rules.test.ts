@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { BUILDINGS } from './cards'
 import { createGame, undoGame } from './gameState'
-import { passTurn, purchaseBuilding, purchaseProject, rollDice } from './rules'
+import {
+  calculateRollIncome,
+  getRecommendedBuildingId,
+  passTurn,
+  purchaseBuilding,
+  purchaseProject,
+  rollDice,
+} from './rules'
 import type { GameState } from './types'
 
 function withCurrentPlayerCoins(state: GameState, coins: number): GameState {
@@ -32,7 +39,56 @@ describe('game rules', () => {
 
     expect(result.lastRoll?.value).toBe(1)
     expect(result.players.map((player) => player.coins)).toEqual([4, 4])
+    expect(result.lastRoll?.income?.map((line) => [line.playerName, line.amount])).toEqual([
+      ['Aoi', 1],
+      ['Ren', 1],
+    ])
     expect(result.phase).toBe('build')
+  })
+
+  it('previews base and combo income before rolling', () => {
+    const state = createGame([
+      { name: 'Aoi', isCpu: false },
+      { name: 'Ren', isCpu: false },
+    ])
+    const player = state.players[0]
+    if (!player) {
+      throw new Error('test player is missing')
+    }
+    player.buildings.kindergarten = 1
+
+    const income = calculateRollIncome(state, 1)
+    const result = rollDice(state, 1)
+
+    expect(income.map((line) => [
+      line.playerName,
+      line.sourceId,
+      line.baseAmount,
+      line.comboAmount,
+      line.amount,
+    ])).toEqual([
+      ['Aoi', 'park', 1, 1, 2],
+      ['Ren', 'park', 1, 0, 1],
+    ])
+    expect(result.lastRoll?.income).toEqual(income)
+    expect(result.players.map((entry) => entry.coins)).toEqual([5, 4])
+    expect(() => calculateRollIncome(state, 7)).toThrow('1〜6の整数')
+  })
+
+  it('recommends the affordable building with the best expected income per coin', () => {
+    const state = withCurrentPlayerCoins(
+      createGame([
+        { name: 'Aoi', isCpu: false },
+        { name: 'Ren', isCpu: false },
+      ]),
+      3,
+    )
+
+    expect(getRecommendedBuildingId(state)).toBe('flowerbed')
+    expect(getRecommendedBuildingId({
+      ...state,
+      supply: { ...state.supply, flowerbed: 0 },
+    })).not.toBe('flowerbed')
   })
 
   it('activates the flowerbed only on the current player’s turn and adds its park combo', () => {
@@ -129,6 +185,33 @@ describe('game rules', () => {
     const result = rollDice(state, 1)
 
     expect(result.players.map((entry) => entry.coins)).toEqual([5, 4])
+  })
+
+  it('includes the bridge income in the roll breakdown', () => {
+    const state = createGame([
+      { name: 'Aoi', isCpu: false },
+      { name: 'Ren', isCpu: false },
+    ])
+    const player = state.players[0]
+    if (!player) {
+      throw new Error('test player is missing')
+    }
+    player.projects.stone_bridge = true
+
+    const result = rollDice(state, 4)
+
+    expect(result.players.map((entry) => entry.coins)).toEqual([4, 3])
+    expect(result.lastRoll?.income).toContainEqual({
+      playerId: 'player-1',
+      playerName: 'Aoi',
+      sourceId: 'stone_bridge',
+      sourceName: 'みんなの橋',
+      icon: '🌉',
+      baseAmount: 0,
+      comboAmount: 0,
+      projectAmount: 1,
+      amount: 1,
+    })
   })
 
   it('rejects values outside the single die without changing the state', () => {

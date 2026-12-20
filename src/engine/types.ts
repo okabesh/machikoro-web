@@ -61,6 +61,19 @@ export interface PlayerState extends PlayerSetup {
 
 export interface DiceRoll {
   value: number
+  income?: RollIncomeLine[]
+}
+
+export interface RollIncomeLine {
+  playerId: string
+  playerName: string
+  sourceId: string
+  sourceName: string
+  icon: string
+  baseAmount: number
+  comboAmount: number
+  projectAmount: number
+  amount: number
 }
 
 export interface GameLog {

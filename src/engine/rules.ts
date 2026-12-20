@@ -7,6 +7,7 @@ import type {
   GameLog,
   GameState,
   PlayerState,
+  RollIncomeLine,
 } from './types'
 
 function addLog(
@@ -79,36 +80,88 @@ export function rollDice(
   }))
   const rollerIndex = state.currentPlayerIndex
   const roller = players[rollerIndex]
+  if (!roller) {
+    throw new Error('現在のプレイヤーが見つかりません。')
+  }
   const logs = addLog(
     state.logs,
     state.turnNumber,
     `${roller.name}のサイコロは ${rolledValue}。`,
   )
+  const income = calculateRollIncome(state, rolledValue)
+  let updatedLogs = logs
 
-  if (hasProject(roller, 'stone_bridge')) {
-    roller.coins += 1
+  for (const line of income) {
+    const recipient = players.find((player) => player.id === line.playerId)
+    if (!recipient) {
+      continue
+    }
+    recipient.coins += line.amount
+    updatedLogs = addLog(
+      updatedLogs,
+      state.turnNumber,
+      `${line.playerName}は${line.sourceName}から${line.amount}コインを受け取りました。`,
+    )
   }
 
-  let updatedLogs = hasProject(roller, 'stone_bridge')
-    ? addLog(logs, state.turnNumber, `${roller.name}は石畳の橋から1コインを受け取りました。`)
-    : logs
+  const next: GameState = {
+    ...state,
+    phase: 'build',
+    lastRoll: { value: rolledValue, income },
+    players,
+    logs: updatedLogs,
+  }
 
-  for (let offset = 0; offset < players.length; offset += 1) {
-    const ownerIndex = (rollerIndex + offset) % players.length
-    const owner = players[ownerIndex]
+  return appendSnapshot(state, snapshotGame(next))
+}
+
+export function calculateRollIncome(
+  state: GameState,
+  value: number,
+): RollIncomeLine[] {
+  if (!Number.isInteger(value) || value < 1 || value > 6) {
+    throw new Error('サイコロの値は1〜6の整数を指定してください。')
+  }
+
+  const rollerIndex = state.currentPlayerIndex
+  const roller = state.players[rollerIndex]
+  if (!roller) {
+    throw new Error('現在のプレイヤーが見つかりません。')
+  }
+
+  const income: RollIncomeLine[] = []
+  if (hasProject(roller, 'stone_bridge')) {
+    income.push({
+      playerId: roller.id,
+      playerName: roller.name,
+      sourceId: 'stone_bridge',
+      sourceName: getProjectCard('stone_bridge')?.name ?? '石畳の橋',
+      icon: getProjectCard('stone_bridge')?.icon ?? '🌉',
+      baseAmount: 0,
+      comboAmount: 0,
+      projectAmount: 1,
+      amount: 1,
+    })
+  }
+
+  for (let offset = 0; offset < state.players.length; offset += 1) {
+    const ownerIndex = (rollerIndex + offset) % state.players.length
+    const owner = state.players[ownerIndex]
+    if (!owner) {
+      continue
+    }
 
     for (const card of BUILDINGS) {
       const count = owner.buildings[card.id] ?? 0
-      if (count === 0 || !card.dice.some((die) => die === rolledValue)) {
+      if (count === 0 || !card.dice.some((die) => die === value)) {
         continue
       }
-
       if (!isActivated(card.activation, ownerIndex, rollerIndex)) {
         continue
       }
 
-      const comboBonuses: BuildingCard['combo'] = card.combo
-      const comboIncome = (comboBonuses ?? []).reduce(
+      const combos: BuildingCard['combo'] = card.combo
+      const comboIncome = (combos ?? []).reduce(
         (total, combo) =>
           total +
           Math.min(
@@ -118,41 +171,101 @@ export function rollDice(
             combo.amount,
         0,
       )
-      const baseIncome = (card.effect.amount + comboIncome) * count
-      const projectBonus = hasProject(owner, 'sunlit_greenhouse') ? count : 0
-      const income = baseIncome + projectBonus
-
-      if (income > 0) {
-        owner.coins += income
-        updatedLogs = addLog(
-          updatedLogs,
-          state.turnNumber,
-          `${owner.name}は${card.name}で${income}コインを得ました。`,
-        )
+      const baseAmount = card.effect.amount * count
+      const comboAmount = comboIncome * count
+      const projectAmount = hasProject(owner, 'sunlit_greenhouse') ? count : 0
+      const amount = baseAmount + comboAmount + projectAmount
+      if (amount === 0) {
+        continue
       }
+
+      income.push({
+        playerId: owner.id,
+        playerName: owner.name,
+        sourceId: card.id,
+        sourceName: card.name,
+        icon: card.icon,
+        baseAmount,
+        comboAmount,
+        projectAmount,
+        amount,
+      })
     }
   }
 
-  for (const player of players) {
-    if (rolledValue === 6 && hasProject(player, 'lantern_festival')) {
-      player.coins += 3
-      updatedLogs = addLog(
-        updatedLogs,
-        state.turnNumber,
-        `${player.name}はあかりまつりで3コインを得ました。`,
-      )
+  if (value === 6) {
+    for (const player of state.players) {
+      if (!hasProject(player, 'lantern_festival')) {
+        continue
+      }
+      const festival = getProjectCard('lantern_festival')
+      income.push({
+        playerId: player.id,
+        playerName: player.name,
+        sourceId: 'lantern_festival',
+        sourceName: festival?.name ?? 'あかりまつり',
+        icon: festival?.icon ?? '🏮',
+        baseAmount: 0,
+        comboAmount: 0,
+        projectAmount: 3,
+        amount: 3,
+      })
     }
   }
 
-  const next: GameState = {
-    ...state,
-    phase: 'build',
-    lastRoll: { value: rolledValue },
-    players,
-    logs: updatedLogs,
+  return income
+}
+
+export function getRecommendedBuildingId(
+  state: GameState,
+): BuildingCardId | null {
+  if (state.phase !== 'build') {
+    return null
   }
 
-  return appendSnapshot(state, snapshotGame(next))
+  const playerIndex = state.currentPlayerIndex
+  const player = state.players[playerIndex]
+  if (!player) {
+    return null
+  }
+
+  function averageIncome(game: GameState): number {
+    return Array.from({ length: 6 }, (_, index) =>
+      calculateRollIncome(game, index + 1)
+        .filter((line) => line.playerId === player.id)
+        .reduce((total, line) => total + line.amount, 0),
+    ).reduce((total, amount) => total + amount, 0) / 6
+  }
+
+  const currentAverage = averageIncome(state)
+  const discount = hasProject(player, 'reading_garden') ? 1 : 0
+  let best: { id: BuildingCardId; value: number } | null = null
+
+  for (const card of BUILDINGS) {
+    const cost = Math.max(1, card.cost - discount)
+    if ((state.supply[card.id] ?? 0) <= 0 || player.coins < cost) {
+      continue
+    }
+
+    const players = state.players.map((current, index) =>
+      index === playerIndex
+        ? {
+            ...current,
+            buildings: {
+              ...current.buildings,
+              [card.id]: (current.buildings[card.id] ?? 0) + 1,
+            },
+          }
+        : current,
+    )
+    const increase = averageIncome({ ...state, players }) - currentAverage
+    const value = increase / cost
+    if (increase > 0 && (!best || value > best.value)) {
+      best = { id: card.id, value }
+    }
+  }
+
+  return best?.id ?? null
 }
 
 export function purchaseBuilding(

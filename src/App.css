@@ -318,6 +318,78 @@ select:focus-visible {
   background: #fff;
 }
 
+.roll-breakdown {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 10px;
+}
+
+.income-player {
+  padding: 11px 13px;
+  border: 1px solid #e8eadf;
+  border-radius: 13px;
+  background: #fbfcf8;
+}
+
+.income-player > strong {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #344a3b;
+  font-size: 15px;
+}
+
+.income-player > strong span {
+  color: #426d3b;
+  white-space: nowrap;
+}
+
+.income-player ul {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.income-player li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  color: #536157;
+  font-size: 13px;
+}
+
+.income-source {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.income-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.income-detail small {
+  color: #7a867c;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.income-player li b {
+  color: #426d3b;
+}
+
+.no-income {
+  margin: 0;
+  color: #69766b;
+}
+
 .die-face-wrap {
   display: inline-grid;
   flex: none;
@@ -557,6 +629,102 @@ select:focus-visible {
   background: #f5f7f1;
 }
 
+.roll-forecast {
+  margin: 0 0 16px;
+}
+
+.forecast-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.forecast-heading h3 {
+  margin: 0;
+  color: #344a3b;
+  font-size: 18px;
+}
+
+.forecast-maximum {
+  padding: 6px 10px;
+  border: 1px solid #eedcaa;
+  border-radius: 99px;
+  background: #fff8df;
+  color: #725319;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.forecast-help {
+  margin: 6px 0 10px;
+  color: #78837a;
+  font-size: 13px;
+}
+
+.roll-forecast-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.forecast-card {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  gap: 4px;
+  padding: 9px 5px;
+  border: 1px solid #e5e9e1;
+  border-radius: 14px;
+  background: #fff;
+  color: #536157;
+  text-align: center;
+}
+
+.forecast-card.is-best {
+  border-color: #e4b343;
+  background: #fffaf0;
+  box-shadow: 0 0 0 2px rgba(228, 179, 67, 0.13);
+}
+
+.forecast-card > strong {
+  color: #3e6540;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.forecast-card > small,
+.forecast-others {
+  color: #748075;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.forecast-others {
+  color: #8a6740;
+  font-weight: 700;
+}
+
+.forecast-icons {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 16px;
+}
+
+.forecast-icons small {
+  color: #718071;
+  font-size: 10px;
+}
+
+.forecast-none {
+  min-height: 22px;
+  color: #9aa198;
+}
+
 .roll-action h3,
 .market-heading h3 {
   margin: 0;
@@ -628,6 +796,40 @@ select:focus-visible {
   margin: 7px 0;
   color: #34473a;
   font-size: 18px;
+}
+
+.market-card-title {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.market-card-title h4 {
+  min-width: 0;
+}
+
+.building-role {
+  align-self: flex-start;
+  margin: -2px 0 7px;
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: rgba(235, 239, 230, 0.9);
+  color: #536157;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.recommended-badge {
+  flex: none;
+  padding: 4px 6px;
+  border-radius: 99px;
+  background: #fff1bd;
+  color: #765719;
+  font-size: 10px;
+  font-weight: 850;
+  white-space: nowrap;
 }
 
 .market-card p,
@@ -799,10 +1001,10 @@ select:focus-visible {
 }
 
 .market-card .card-description {
-  min-height: 48px;
+  min-height: 54px;
   margin: 7px 0;
-  color: #69766b;
-  font-size: 11px;
+  color: #536157;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -1113,6 +1315,10 @@ select:focus-visible {
     padding-top: 12px;
   }
 
+  .game-shell.is-roll-ready {
+    padding-bottom: calc(102px + env(safe-area-inset-bottom));
+  }
+
   .game-header {
     align-items: flex-start;
     flex-direction: column;
@@ -1158,13 +1364,47 @@ select:focus-visible {
   }
 
   .roll-action {
+    position: fixed;
+    left: 50%;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    z-index: 20;
+    width: min(calc(100% - 24px), 680px);
+    margin: 0;
+    padding: 10px 12px;
+    transform: translateX(-50%);
     align-items: stretch;
     flex-direction: column;
+    border: 1px solid #dfe8d9;
+    border-radius: 16px;
+    background: rgba(248, 250, 245, 0.97);
+    box-shadow: 0 5px 18px rgba(49, 59, 49, 0.16);
+  }
+
+  .roll-action > div {
+    display: none;
   }
 
   .roll-action .button {
     min-height: 58px;
     font-size: 18px;
+  }
+
+  .forecast-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .roll-forecast-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .forecast-card {
+    min-height: 133px;
+  }
+
+  .roll-breakdown {
+    grid-template-columns: 1fr;
   }
 
   .market-grid {
@@ -1194,22 +1434,40 @@ select:focus-visible {
   }
 
   .market-card h4 {
-    min-height: 27px;
     font-size: 16px;
+  }
+
+  .market-card-title {
+    min-height: 32px;
+  }
+
+  .recommended-badge {
+    font-size: 9px;
+  }
+
+  .building-role {
+    font-size: 11px;
   }
 
   .card-trigger {
-    gap: 2px;
+    min-height: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 3px;
     padding: 4px;
   }
 
+  .trigger-dice {
+    gap: 2px;
+  }
+
   .die-small {
-    width: 31px;
-    height: 31px;
+    width: 25px;
+    height: 25px;
   }
 
   .trigger-player {
-    font-size: 16px;
+    font-size: 14px;
   }
 
   .trigger-player small {
@@ -1217,8 +1475,9 @@ select:focus-visible {
   }
 
   .base-income {
-    padding: 4px;
-    font-size: 12px;
+    margin-left: auto;
+    padding: 3px;
+    font-size: 11px;
   }
 
   .combo-strip {
@@ -1238,8 +1497,8 @@ select:focus-visible {
   }
 
   .market-card .card-description {
-    min-height: 56px;
-    font-size: 10px;
+    min-height: 66px;
+    font-size: 12px;
   }
 
   .project-card {
