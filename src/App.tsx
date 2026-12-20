@@ -11,7 +11,6 @@ import { chooseCpuAction } from './engine/cpu'
 import { createGame, undoGame } from './engine/gameState'
 import {
   calculateRollIncome,
-  getExpectedBuildingIncomePerRound,
   getRecommendedBuildingId,
   passTurn,
   purchaseBuilding,
@@ -970,7 +969,9 @@ function App() {
               key={`${game.turnNumber}-${game.currentPlayerIndex}-${game.lastRoll.value}`}
               aria-live="polite"
             >
-              <DieFace value={game.lastRoll.value} size="large" animate />
+              <div className="roll-die-stage">
+                <DieFace value={game.lastRoll.value} size="large" animate />
+              </div>
               <div className="roll-result-copy">
                 <p className="eyebrow">でた目</p>
                 <strong>{game.lastRoll.value}</strong>
@@ -1163,9 +1164,6 @@ function App() {
                       )
                       const stock = game.supply[card.id] ?? 0
                       const isTriggered = activatedBuildings.some((entry) => entry.id === card.id)
-                      const expectedIncome = Math.round(
-                        getExpectedBuildingIncomePerRound(game, card.id) * 6,
-                      )
                       return (
                         <article className={`market-card tag-${card.tag} ${isTriggered ? 'is-triggered' : ''}`} key={card.id}>
                           <div className="market-card-top">
@@ -1197,10 +1195,6 @@ function App() {
                             <span className="base-income" role="img" aria-label={`基本の収入 ${card.effect.amount}コイン`}>
                               🪙 +{card.effect.amount}
                             </span>
-                          </div>
-                          <div className="expected-income" aria-label={`建てたとき、6周で約${expectedIncome}コインの収入`}>
-                            <span>🎲 6周のよそう</span>
-                            <strong>🪙 +{expectedIncome}</strong>
                           </div>
                           <ComboIcons card={card} buildings={currentPlayer.buildings} />
                           <p className="card-description">{card.description}</p>
