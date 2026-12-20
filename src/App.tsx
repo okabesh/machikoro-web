@@ -158,13 +158,35 @@ function playerRank(player: PlayerState, players: PlayerState[]): number {
   }).length
 }
 
-function CityScene({ player }: { player: PlayerState }) {
+function getTownProgress(player: PlayerState) {
   const totalBuildings = BUILDINGS.reduce(
     (total, card) => total + (player.buildings[card.id] ?? 0),
     0,
   )
   const level = totalBuildings >= 10 ? 3 : totalBuildings >= 5 ? 2 : 1
   const levelName = level === 3 ? 'りっぱな街' : level === 2 ? 'にぎやかな町' : '小さな村'
+  return { totalBuildings, level, levelName }
+}
+
+function TownSummary({ player }: { player: PlayerState }) {
+  const { totalBuildings, level, levelName } = getTownProgress(player)
+  const icon = level === 3 ? '🌆' : level === 2 ? '🏘️' : '🏡'
+
+  return (
+    <div
+      className="town-summary"
+      role="img"
+      aria-label={`${player.name}の街。レベル${level}、${levelName}、施設${totalBuildings}けん`}
+    >
+      <span aria-hidden="true">{icon}</span>
+      <strong>Lv.{level} {levelName}</strong>
+      <small>🏘️ {totalBuildings}けん</small>
+    </div>
+  )
+}
+
+function CityScene({ player }: { player: PlayerState }) {
+  const { totalBuildings, level, levelName } = getTownProgress(player)
   const skyline = BUILDINGS.flatMap((card) =>
     Array.from(
       { length: Math.min(player.buildings[card.id] ?? 0, 3) },
@@ -727,13 +749,19 @@ function App() {
     ? Array.from({ length: 6 }, (_, index) => {
         const value = index + 1
         const income = calculateRollIncome(game, value)
-        const currentIncome = income
-          .filter((line) => line.playerId === currentPlayer?.id)
-          .reduce((total, line) => total + line.amount, 0)
-        const otherIncome = income
-          .filter((line) => line.playerId !== currentPlayer?.id)
-          .reduce((total, line) => total + line.amount, 0)
-        return { value, income, currentIncome, otherIncome }
+        const playerIncomes = game.players.map((player) => {
+          const lines = income.filter((line) => line.playerId === player.id)
+          return {
+            player,
+            amount: lines.reduce((total, line) => total + line.amount, 0),
+            icons: lines.slice(0, 2).map((line) => line.icon),
+            moreCount: Math.max(0, lines.length - 2),
+            sourceNames: lines.map((line) => line.sourceName),
+          }
+        })
+        const currentIncome =
+          playerIncomes.find((entry) => entry.player.id === currentPlayer?.id)?.amount ?? 0
+        return { value, playerIncomes, currentIncome }
       })
     : []
   const bestForecast = Math.max(0, ...rollForecast.map((entry) => entry.currentIncome))
@@ -882,30 +910,57 @@ function App() {
                 <span className="forecast-maximum">いちばん多い目 🪙 +{bestForecast}</span>
               )}
             </div>
-            <p className="forecast-help">出目ごとのコインを見てみよう。カードの予想はみんなが1回ずつ振る1周分だよ。</p>
-            <div className="roll-forecast-grid">
-              {rollForecast.map(({ value, income, currentIncome, otherIncome }) => (
-                <article
-                  className={`forecast-card ${currentIncome === bestForecast && bestForecast > 0 ? 'is-best' : ''}`}
-                  key={value}
-                  aria-label={`${value}の目。${currentPlayer?.name ?? 'この人'}は${currentIncome}コイン${otherIncome > 0 ? `、ほかの人は${otherIncome}コイン` : ''}`}
-                >
-                  <DieFace value={value} />
-                  <strong>🪙 +{currentIncome}</strong>
-                  <small>{currentPlayer?.name ?? 'じぶん'}</small>
-                  {otherIncome > 0 && <span className="forecast-others">ほか +{otherIncome}</span>}
-                  {income.length > 0 ? (
-                    <span className="forecast-icons" aria-hidden="true">
-                      {income.slice(0, 3).map((line, index) => (
-                        <span key={`${line.playerId}-${line.sourceId}-${index}`} title={line.sourceName}>
-                          {line.icon}
-                        </span>
+            <p className="forecast-help">出目ごとに、みんながもらえるコインを見てみよう。</p>
+            <div className="forecast-table-wrap">
+              <table className="forecast-table">
+                <caption className="sr-only">
+                  {currentPlayer?.name ?? 'プレイヤー'}の番にそれぞれの目が出たとき、プレイヤーがもらうコイン
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">🎲 目</th>
+                    {game.players.map((player) => (
+                      <th
+                        className={player.id === currentPlayer?.id ? 'is-current' : ''}
+                        scope="col"
+                        key={player.id}
+                      >
+                        <span aria-hidden="true">{player.isCpu ? '🤖' : '🙂'}</span>
+                        <span className="forecast-player-name">{player.name}</span>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rollForecast.map(({ value, playerIncomes, currentIncome }) => (
+                    <tr
+                      className={currentIncome === bestForecast && bestForecast > 0 ? 'is-best' : ''}
+                      key={value}
+                    >
+                      <th className="forecast-die" scope="row">
+                        <DieFace value={value} />
+                      </th>
+                      {playerIncomes.map(({ player, amount, icons, moreCount, sourceNames }) => (
+                        <td
+                          className={player.id === currentPlayer?.id ? 'is-current' : ''}
+                          key={player.id}
+                          aria-label={`${player.name}: ${amount}コイン${sourceNames.length > 0 ? `、${sourceNames.join('、')}` : ''}`}
+                        >
+                          <strong className="forecast-cell-amount">
+                            {amount > 0 ? `+${amount}` : '0'}
+                            <span aria-hidden="true">🪙</span>
+                          </strong>
+                          <span className="forecast-cell-icons" aria-hidden="true">
+                            {icons.map((icon, index) => <span key={`${icon}-${index}`}>{icon}</span>)}
+                            {moreCount > 0 && <small>+{moreCount}</small>}
+                            {icons.length === 0 && <small>—</small>}
+                          </span>
+                        </td>
                       ))}
-                      {income.length > 3 && <small>+{income.length - 3}</small>}
-                    </span>
-                  ) : <span className="forecast-none">💤</span>}
-                </article>
-              ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
 
@@ -1029,31 +1084,40 @@ function App() {
                   <span className="rank-badge">{rank}位</span>
                 </div>
               </div>
-              <p className="player-coins">
-                <span className="coin-value" key={player.coins}><span aria-hidden="true">🪙</span> {player.coins}</span>
-                <small>コイン</small>
-              </p>
-              {player.supportTicket && (
-                <span className="support-ticket">🎟️ 応援チケット：建設が1コイン安くなる</span>
-              )}
-              <div className="progress-label">
-                <span>🏆 街の目標</span>
-                <strong>{goalCount} / {PROJECTS.length}</strong>
-              </div>
-              <div className="project-progress" role="group" aria-label={`街の目標 ${goalCount} / ${PROJECTS.length}`}>
-                {PROJECTS.map((project) => (
+              <div className="player-status-row">
+                <p className="player-coins">
+                  <span className="coin-value" key={player.coins}><span aria-hidden="true">🪙</span> {player.coins}</span>
+                  <small>コイン</small>
+                </p>
+                <TownSummary player={player} />
+                {player.supportTicket && (
                   <span
-                    className={player.projects[project.id] ? 'project-dot complete' : 'project-dot'}
-                    key={project.id}
-                    title={project.name}
-                    role="img"
-                    aria-label={`${project.name}${player.projects[project.id] ? 'できた' : 'まだ'}`}
+                    className="support-ticket"
+                    aria-label="応援チケット、施設の建設が1コイン安くなる"
                   >
-                    {project.icon}
+                    🎟️ 建設 −1
                   </span>
-                ))}
+                )}
               </div>
-              <CityScene player={player} />
+              <div className="player-goals">
+                <div className="progress-label">
+                  <span>🏆 目標</span>
+                  <strong>{goalCount} / {PROJECTS.length}</strong>
+                </div>
+                <div className="project-progress" role="group" aria-label={`街の目標 ${goalCount} / ${PROJECTS.length}`}>
+                  {PROJECTS.map((project) => (
+                    <span
+                      className={player.projects[project.id] ? 'project-dot complete' : 'project-dot'}
+                      key={project.id}
+                      title={project.name}
+                      role="img"
+                      aria-label={`${project.name}${player.projects[project.id] ? 'できた' : 'まだ'}`}
+                    >
+                      {project.icon}
+                    </span>
+                  ))}
+                </div>
+              </div>
               <div className="owned-buildings">
                 {BUILDINGS.filter((card) => player.buildings[card.id] > 0).map((card) => (
                   <span className="owned-chip" key={card.id} title={card.name} aria-label={`${card.name} ${player.buildings[card.id]}こ`}>
@@ -1099,7 +1163,9 @@ function App() {
                       )
                       const stock = game.supply[card.id] ?? 0
                       const isTriggered = activatedBuildings.some((entry) => entry.id === card.id)
-                      const expectedIncome = getExpectedBuildingIncomePerRound(game, card.id)
+                      const expectedIncome = Math.round(
+                        getExpectedBuildingIncomePerRound(game, card.id) * 6,
+                      )
                       return (
                         <article className={`market-card tag-${card.tag} ${isTriggered ? 'is-triggered' : ''}`} key={card.id}>
                           <div className="market-card-top">
@@ -1132,9 +1198,9 @@ function App() {
                               🪙 +{card.effect.amount}
                             </span>
                           </div>
-                          <div className="expected-income" aria-label={`建てたとき、1周で約${expectedIncome.toFixed(1)}コインの収入`}>
-                            <span>🎲 1周のよそう</span>
-                            <strong>🪙 +{expectedIncome.toFixed(1)}</strong>
+                          <div className="expected-income" aria-label={`建てたとき、6周で約${expectedIncome}コインの収入`}>
+                            <span>🎲 6周のよそう</span>
+                            <strong>🪙 +{expectedIncome}</strong>
                           </div>
                           <ComboIcons card={card} buildings={currentPlayer.buildings} />
                           <p className="card-description">{card.description}</p>

@@ -654,7 +654,7 @@ select:focus-visible {
 
 .player-card {
   min-width: 0;
-  padding: 18px;
+  padding: 12px;
   border: 1px solid #e5e8e1;
   border-radius: 17px;
   background: #fff;
@@ -694,17 +694,34 @@ select:focus-visible {
 }
 
 .player-coins {
-  margin: 14px 0 13px;
+  margin: 0;
   color: #304638;
-  font-size: 27px;
+  font-size: 22px;
   font-weight: 800;
   line-height: 1.1;
 }
 
 .player-coins small {
   color: #869087;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 600;
+}
+
+.player-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 7px 0;
+}
+
+.player-status-row .town-summary {
+  flex: 1;
+}
+
+.player-status-row .support-ticket {
+  padding: 3px 6px;
+  font-size: 10px;
 }
 
 .progress-label {
@@ -720,20 +737,34 @@ select:focus-visible {
 
 .project-progress {
   display: flex;
-  gap: 7px;
-  margin: 10px 0 13px;
+  gap: 3px;
+  margin: 0;
+}
+
+.player-goals {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 5px 0 7px;
+}
+
+.player-goals .progress-label {
+  flex: none;
+  gap: 5px;
+  font-size: 11px;
 }
 
 .project-dot {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 23px;
+  height: 23px;
   flex: none;
   place-items: center;
   border: 2px dashed #d9ddd5;
-  border-radius: 12px;
+  border-radius: 7px;
   background: #f7f8f4;
-  font-size: 21px;
+  font-size: 14px;
   filter: grayscale(1);
   opacity: 0.48;
 }
@@ -748,28 +779,59 @@ select:focus-visible {
 
 .owned-buildings {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   gap: 5px;
+  padding-bottom: 3px;
 }
 
 .owned-chip {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
-  padding: 4px 8px;
+  min-height: 25px;
+  padding: 2px 5px;
   border-radius: 10px;
   background: #f4f6f1;
   color: #637065;
-  font-size: 12px;
+  font-size: 10px;
 }
 
 .owned-chip > span {
-  font-size: 20px;
+  font-size: 14px;
 }
 
 .owned-chip b {
   color: #3f614a;
+}
+
+.town-summary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid #e6ecdf;
+  border-radius: 10px;
+  background: #f7f9f2;
+  color: #627064;
+  font-size: 10px;
+}
+
+.town-summary > span:first-child {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.town-summary strong {
+  color: #3c6345;
+}
+
+.town-summary small {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .action-section {
@@ -852,66 +914,98 @@ select:focus-visible {
   font-size: 13px;
 }
 
-.roll-forecast-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+.forecast-table-wrap {
+  overflow-x: auto;
 }
 
-.forecast-card {
-  display: grid;
+.forecast-table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 3px 4px;
+}
+
+.forecast-table th,
+.forecast-table td {
   min-width: 0;
-  justify-items: center;
-  gap: 4px;
-  padding: 9px 5px;
+  padding: 5px 3px;
   border: 1px solid #e5e9e1;
-  border-radius: 14px;
+  border-radius: 9px;
   background: #fff;
-  color: #536157;
   text-align: center;
 }
 
-.forecast-card.is-best {
-  border-color: #e4b343;
-  background: #fffaf0;
-  box-shadow: 0 0 0 2px rgba(228, 179, 67, 0.13);
-}
-
-.forecast-card > strong {
-  color: #3e6540;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.forecast-card > small,
-.forecast-others {
-  color: #748075;
+.forecast-table thead th {
+  border-color: transparent;
+  background: transparent;
+  color: #536157;
   font-size: 11px;
-  line-height: 1.2;
+  font-weight: 750;
 }
 
-.forecast-others {
-  color: #8a6740;
-  font-weight: 700;
+.forecast-table thead th:first-child {
+  width: 44px;
 }
 
-.forecast-icons {
+.forecast-table thead th.is-current {
+  border-color: #c9dfc5;
+  background: #edf6e9;
+}
+
+.forecast-player-name {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+
+.forecast-table tbody th {
+  width: 44px;
+  padding: 3px;
+  background: #f7f8f4;
+}
+
+.forecast-table .forecast-die .die-small {
+  width: 30px;
+  height: 30px;
+}
+
+.forecast-table td.is-current {
+  border-color: #c9dfc5;
+  background: #f3f8f0;
+}
+
+.forecast-table tbody tr.is-best td {
+  border-color: #e4bd5e;
+  background: #fff9e8;
+}
+
+.forecast-cell-amount {
   display: flex;
-  min-height: 22px;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 16px;
+  color: #386340;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-.forecast-icons small {
-  color: #718071;
+.forecast-cell-amount span {
+  font-size: 11px;
+}
+
+.forecast-cell-icons {
+  display: flex;
+  min-height: 17px;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.forecast-cell-icons small {
+  color: #7a857b;
   font-size: 10px;
-}
-
-.forecast-none {
-  min-height: 22px;
-  color: #9aa198;
 }
 
 .roll-action h3,
@@ -1631,12 +1725,12 @@ select:focus-visible {
     gap: 7px;
   }
 
-  .roll-forecast-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .forecast-table thead th {
+    font-size: 10px;
   }
 
-  .forecast-card {
-    min-height: 133px;
+  .forecast-cell-amount {
+    font-size: 12px;
   }
 
   .roll-breakdown {
