@@ -33,7 +33,12 @@ export function chooseCpuAction(state: GameState): CpuChoice {
       (card) =>
         (state.supply[card.id] ?? 0) > 0 &&
         player.coins >=
-          Math.max(1, card.cost - (player.projects.reading_garden ? 1 : 0)),
+          Math.max(
+            1,
+            card.cost -
+              (player.projects.reading_garden ? 1 : 0) -
+              (player.supportTicket ? 1 : 0),
+          ),
     )
   const comboBuilding = affordableBuilding.find(
     (card) =>

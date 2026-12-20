@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { BUILDINGS, PROJECTS } from './engine/cards'
 import { chooseCpuAction } from './engine/cpu'
@@ -16,12 +16,14 @@ import type {
   BuildingTag,
   GameState,
   PlayerSetup,
+  PlayerState,
   RollIncomeLine,
 } from './engine/types'
 import './App.css'
 
 const STORAGE_KEY = 'town-lights-game-v2'
 const PREVIOUS_STORAGE_KEY = 'town-lights-game-v1'
+type SoundEffect = 'dice' | 'coin' | 'build' | 'win'
 const DIE_POSITIONS = [
   [24, 24],
   [45, 24],
@@ -54,13 +56,19 @@ const BUILDING_ROLE_LABELS: Record<BuildingTag, string> = {
 function DieFace({
   value,
   size = 'small',
+  animate = false,
 }: {
   value: number
   size?: 'small' | 'large'
+  animate?: boolean
 }) {
   const pips = DIE_PIPS[value] ?? []
   return (
-    <span className={`die-face-wrap die-${size}`} role="img" aria-label={`${value}の目`}>
+    <span
+      className={`die-face-wrap die-${size} ${animate ? 'dice-animate' : ''}`}
+      role="img"
+      aria-label={`${value}の目`}
+    >
       <svg className="die-face" viewBox="0 0 90 90" aria-hidden="true">
         <rect x="3" y="3" width="84" height="84" rx="18" />
         {pips.map((pip) => {
@@ -127,6 +135,65 @@ function ComboIcons({
   )
 }
 
+function completedGoals(player: PlayerState): number {
+  return PROJECTS.filter((project) => player.projects[project.id]).length
+}
+
+function playerRank(player: PlayerState, players: PlayerState[]): number {
+  const goals = completedGoals(player)
+  return 1 + players.filter((other) => {
+    if (other.id === player.id) {
+      return false
+    }
+    const otherGoals = completedGoals(other)
+    return otherGoals > goals || (otherGoals === goals && other.coins > player.coins)
+  }).length
+}
+
+function CityScene({ player }: { player: PlayerState }) {
+  const totalBuildings = BUILDINGS.reduce(
+    (total, card) => total + (player.buildings[card.id] ?? 0),
+    0,
+  )
+  const level = totalBuildings >= 10 ? 3 : totalBuildings >= 5 ? 2 : 1
+  const levelName = level === 3 ? 'りっぱな街' : level === 2 ? 'にぎやかな町' : '小さな村'
+  const skyline = BUILDINGS.flatMap((card) =>
+    Array.from(
+      { length: Math.min(player.buildings[card.id] ?? 0, 3) },
+      (_, index) => ({ card, key: `${card.id}-${index}` }),
+    ),
+  ).slice(0, 10)
+
+  return (
+    <div
+      className={`city-scene city-level-${level}`}
+      role="img"
+      aria-label={`${player.name}の街。レベル${level}、${levelName}、施設${totalBuildings}けん`}
+    >
+      <div className="city-sky" aria-hidden="true">
+        <span className="city-sun">☀️</span>
+        <div className="city-skyline">
+          <span className="city-home">🏠</span>
+          {skyline.map(({ card, key }) => (
+            <span className="city-building" key={key}>{card.icon}</span>
+          ))}
+        </div>
+        {level >= 2 && <span className="city-resident">🚶</span>}
+        {level >= 3 && <span className="city-lamp">💡</span>}
+      </div>
+      <div className="city-road" aria-hidden="true">
+        <span>🛣️</span>
+        {level >= 2 && <span>🚲</span>}
+        {level >= 3 && <span>🚗</span>}
+      </div>
+      <div className="city-caption">
+        <strong>Lv.{level} {levelName}</strong>
+        <span>🏘️ 施設 {totalBuildings}けん</span>
+      </div>
+    </div>
+  )
+}
+
 function isStoredPlayer(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) {
     return false
@@ -137,6 +204,7 @@ function isStoredPlayer(value: unknown): boolean {
     typeof player.name === 'string' &&
     typeof player.isCpu === 'boolean' &&
     typeof player.coins === 'number' &&
+    (player.supportTicket === undefined || typeof player.supportTicket === 'boolean') &&
     typeof player.buildings === 'object' &&
     player.buildings !== null &&
     typeof player.projects === 'object' &&
@@ -211,9 +279,17 @@ function readSavedGame(): { game: GameState | null; warning: string } {
       }
 }
 
-function stepCpu(state: GameState): GameState {
+function stepCpu(
+  state: GameState,
+  playSound?: (effect: SoundEffect) => void,
+): GameState {
   if (state.phase === 'roll') {
-    return rollDice(state)
+    const next = rollDice(state)
+    playSound?.('dice')
+    if (next.lastRoll?.income?.length) {
+      playSound?.('coin')
+    }
+    return next
   }
 
   if (state.phase !== 'build') {
@@ -222,10 +298,14 @@ function stepCpu(state: GameState): GameState {
 
   const choice = chooseCpuAction(state)
   if (choice.kind === 'project') {
-    return purchaseProject(state, choice.id)
+    const next = purchaseProject(state, choice.id)
+    playSound?.(next.phase === 'gameover' ? 'win' : 'build')
+    return next
   }
   if (choice.kind === 'building') {
-    return purchaseBuilding(state, choice.id)
+    const next = purchaseBuilding(state, choice.id)
+    playSound?.('build')
+    return next
   }
   return passTurn(state)
 }
@@ -360,9 +440,10 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
         <ol className="rules-list">
           <li><span className="rule-picture" aria-hidden="true">🎲</span><strong>サイコロをふる</strong><span>でた目と同じ施設がうごくよ。</span></li>
           <li><span className="rule-picture" aria-hidden="true">🪙</span><strong>コインをもらう</strong><span>施設のコンボで、もっともらえるよ。</span></li>
-          <li><span className="rule-picture" aria-hidden="true">🏗️</span><strong>まちをそだてる</strong><span>施設を1つたてるか、街の目標を1つすすめよう。</span></li>
+          <li><span className="rule-picture" aria-hidden="true">🏗️</span><strong>まちをそだてる</strong><span>施設を1つたてるか、コインで街の目標を1つ完成させよう。</span></li>
           <li><span className="rule-picture" aria-hidden="true">🏆</span><strong>街の目標を4つ完成！</strong><span>いちばんはやく完成した人のかち！</span></li>
         </ol>
+        <p className="rules-note">施設がふえると街も大きくなるよ。コインがいちばん少ない人には、建設で使える応援チケットが届くことがあるよ。</p>
         <button type="button" className="button primary wide" onClick={onClose}>あそびにもどる</button>
       </section>
     </div>
@@ -377,6 +458,105 @@ function App() {
   const [showRules, setShowRules] = useState(false)
   const [cpuPaused, setCpuPaused] = useState(false)
   const [fastForward, setFastForward] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [soundWarning, setSoundWarning] = useState('')
+  const audioContextRef = useRef<AudioContext | null>(null)
+
+  const playSound = useCallback((effect: SoundEffect) => {
+    if (!soundEnabled || typeof window.AudioContext === 'undefined') {
+      return
+    }
+
+    try {
+      const context = audioContextRef.current ?? new window.AudioContext()
+      audioContextRef.current = context
+      if (context.state === 'suspended') {
+        void context.resume().catch(() => {
+          setSoundWarning('効果音を再生できません。ブラウザーの音声設定を確認してください。')
+        })
+      }
+
+      const notes: Record<SoundEffect, number[]> = {
+        dice: [392, 523],
+        coin: [659, 880],
+        build: [440, 554, 659],
+        win: [523, 659, 784, 1047],
+      }
+      const now = context.currentTime
+      notes[effect].forEach((frequency, index) => {
+        const start = now + index * 0.075
+        const oscillator = context.createOscillator()
+        const volume = context.createGain()
+        oscillator.type = effect === 'dice' ? 'triangle' : 'sine'
+        oscillator.frequency.setValueAtTime(frequency, start)
+        volume.gain.setValueAtTime(0.0001, start)
+        volume.gain.exponentialRampToValueAtTime(0.035, start + 0.015)
+        volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.18)
+        oscillator.connect(volume)
+        volume.connect(context.destination)
+        oscillator.start(start)
+        oscillator.stop(start + 0.19)
+      })
+    } catch (error) {
+      if (error instanceof DOMException) {
+        setSoundWarning('効果音を再生できません。ブラウザーの音声設定を確認してください。')
+        return
+      }
+      throw error
+    }
+  }, [soundEnabled])
+
+  useEffect(() => {
+    const context = audioContextRef.current
+    if (!soundEnabled || !context) {
+      return
+    }
+
+    const melody = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880, 698.46]
+    let noteIndex = 0
+    let interval: number | undefined
+    const playNote = () => {
+      try {
+        const oscillator = context.createOscillator()
+        const volume = context.createGain()
+        const start = context.currentTime
+        oscillator.type = 'sine'
+        oscillator.frequency.setValueAtTime(melody[noteIndex % melody.length] ?? 523.25, start)
+        volume.gain.setValueAtTime(0.0001, start)
+        volume.gain.exponentialRampToValueAtTime(0.012, start + 0.04)
+        volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.42)
+        oscillator.connect(volume)
+        volume.connect(context.destination)
+        oscillator.start(start)
+        oscillator.stop(start + 0.44)
+        noteIndex += 1
+      } catch (error) {
+        if (error instanceof DOMException) {
+          setSoundWarning('BGMを再生できません。効果音はオフにできます。')
+          if (interval !== undefined) {
+            window.clearInterval(interval)
+          }
+          return
+        }
+        throw error
+      }
+    }
+
+    playNote()
+    interval = window.setInterval(playNote, 560)
+    return () => {
+      if (interval !== undefined) {
+        window.clearInterval(interval)
+      }
+    }
+  }, [soundEnabled])
+
+  useEffect(() => () => {
+    const context = audioContextRef.current
+    if (context && context.state !== 'closed') {
+      void context.close()
+    }
+  }, [])
 
   const saveGame = useCallback((next: GameState) => {
     try {
@@ -420,11 +600,41 @@ function App() {
       return
     }
     const timer = window.setTimeout(
-      () => dispatch(stepCpu),
+      () => dispatch((state) => stepCpu(state, playSound)),
       fastForward ? 100 : 650,
     )
     return () => window.clearTimeout(timer)
-  }, [game, isCpuTurn, cpuPaused, fastForward, dispatch])
+  }, [game, isCpuTurn, cpuPaused, fastForward, dispatch, playSound])
+
+  function toggleSound() {
+    const enabled = !soundEnabled
+    if (!enabled) {
+      setSoundEnabled(false)
+      setSoundWarning('')
+      return
+    }
+
+    try {
+      if (typeof window.AudioContext !== 'undefined') {
+        const context = audioContextRef.current ?? new window.AudioContext()
+        audioContextRef.current = context
+        if (context.state === 'suspended') {
+          void context.resume().catch(() => {
+            setSoundWarning('効果音を再生できません。ブラウザーの音声設定を確認してください。')
+          })
+        }
+      }
+      setSoundEnabled(true)
+      setSoundWarning('')
+    } catch (error) {
+      if (error instanceof DOMException) {
+        setSoundEnabled(false)
+        setSoundWarning('効果音を準備できません。ブラウザーの音声設定を確認してください。')
+        return
+      }
+      throw error
+    }
+  }
 
   function startGame(players: PlayerSetup[]) {
     try {
@@ -491,6 +701,9 @@ function App() {
   const recommendedBuildingId = currentPlayerCanAct
     ? getRecommendedBuildingId(game)
     : null
+  const playerRanks = new Map(
+    game.players.map((player) => [player.id, playerRank(player, game.players)]),
+  )
   const rollIncomeByPlayer = (game.lastRoll?.income ?? [])
     .reduce<Array<{ playerId: string; playerName: string; amount: number; lines: RollIncomeLine[] }>>(
       (groups, line) => {
@@ -532,6 +745,14 @@ function App() {
         <div className="header-actions">
           <button className="button subtle" onClick={() => setShowRules(true)}>📖 あそびかた</button>
           <button
+            className="button subtle sound-toggle"
+            onClick={toggleSound}
+            disabled={typeof window.AudioContext === 'undefined'}
+            aria-pressed={soundEnabled}
+          >
+            {soundEnabled ? '🔊 音あり' : '🔇 音なし'}
+          </button>
+          <button
             className="button subtle"
             onClick={() => dispatch(undoGame)}
             disabled={game.undoStack.length === 0}
@@ -542,10 +763,11 @@ function App() {
         </div>
       </header>
 
-      {(storageWarning || actionError) && (
+      {(storageWarning || actionError || soundWarning) && (
         <div className="notice-row">
           {storageWarning && <p className="notice warning" role="status">{storageWarning}</p>}
           {actionError && <p className="notice error" role="alert">{actionError}</p>}
+          {soundWarning && <p className="notice warning" role="status">{soundWarning}</p>}
         </div>
       )}
 
@@ -563,7 +785,7 @@ function App() {
             <p className="turn-description">
               {game.phase === 'roll'
                 ? 'サイコロをふってみよう！'
-                : '施設をたてる？街の目標をすすめる？'}
+                : '施設をたてる？街の目標を完成させる？'}
             </p>
           )}
         </div>
@@ -572,10 +794,23 @@ function App() {
             <span className={`player-badge ${currentPlayer.isCpu ? 'cpu' : ''}`}>
               {currentPlayer.isCpu ? '🤖 ロボット' : '🙂 にんげん'}
             </span>
+            <span className="rank-badge">{playerRanks.get(currentPlayer.id) ?? 1}位</span>
             <span className="coin-total"><span aria-hidden="true">🪙</span> {currentPlayer.coins}</span>
+            {currentPlayer.supportTicket && <span className="support-ticket">🎟️ 建設 −1</span>}
           </div>
         )}
       </section>
+
+      {winner && (
+        <section className="winner-celebration" aria-live="polite">
+          <span className="celebration-sparkle" aria-hidden="true">✨ 🎉 ✨</span>
+          <p className="eyebrow">🏆 まちが完成！</p>
+          <h2>{winner.name}の街ができあがったよ！</h2>
+          <p>みんなでつくった街を見てみよう。</p>
+          <CityScene player={winner} />
+          <button className="button primary" onClick={resetGame}>🔄 もう一度あそぶ</button>
+        </section>
+      )}
 
       {isCpuTurn && (
         <section className="cpu-controls" aria-label="ロボットのうごかしかた">
@@ -595,8 +830,12 @@ function App() {
       )}
 
       {game.lastRoll && (
-        <section className="roll-result" aria-live="polite">
-          <DieFace value={game.lastRoll.value} size="large" />
+        <section
+          className="roll-result roll-result-enter"
+          key={`${game.turnNumber}-${game.currentPlayerIndex}-${game.lastRoll.value}`}
+          aria-live="polite"
+        >
+          <DieFace value={game.lastRoll.value} size="large" animate />
           <div className="roll-result-copy">
             <p className="eyebrow">でた目</p>
             <strong>{game.lastRoll.value}</strong>
@@ -646,7 +885,10 @@ function App() {
           <span className="muted">{game.players.length}人であそんでいるよ</span>
         </div>
         <div className="player-grid">
-          {game.players.map((player, index) => (
+          {game.players.map((player, index) => {
+            const goalCount = completedGoals(player)
+            const rank = playerRanks.get(player.id) ?? index + 1
+            return (
             <article
               className={`player-card ${index === game.currentPlayerIndex && game.phase !== 'gameover' ? 'is-active' : ''}`}
               key={player.id}
@@ -656,16 +898,25 @@ function App() {
                   <span className="player-number">{index + 1}ばん</span>
                   <h3>{player.name}</h3>
                 </div>
-                <span className={`player-badge ${player.isCpu ? 'cpu' : ''}`}>
-                  {player.isCpu ? '🤖 ロボット' : '🙂 にんげん'}
-                </span>
+                <div className="player-card-badges">
+                  <span className={`player-badge ${player.isCpu ? 'cpu' : ''}`}>
+                    {player.isCpu ? '🤖 ロボット' : '🙂 にんげん'}
+                  </span>
+                  <span className="rank-badge">{rank}位</span>
+                </div>
               </div>
-              <p className="player-coins"><span aria-hidden="true">🪙</span> {player.coins} <small>コイン</small></p>
+              <p className="player-coins">
+                <span className="coin-value" key={player.coins}><span aria-hidden="true">🪙</span> {player.coins}</span>
+                <small>コイン</small>
+              </p>
+              {player.supportTicket && (
+                <span className="support-ticket">🎟️ 応援チケット：建設が1コイン安くなる</span>
+              )}
               <div className="progress-label">
                 <span>🏆 街の目標</span>
-                <strong>{PROJECTS.filter((project) => player.projects[project.id]).length} / {PROJECTS.length}</strong>
+                <strong>{goalCount} / {PROJECTS.length}</strong>
               </div>
-              <div className="project-progress" role="group" aria-label={`街の目標 ${PROJECTS.filter((project) => player.projects[project.id]).length} / ${PROJECTS.length}`}>
+              <div className="project-progress" role="group" aria-label={`街の目標 ${goalCount} / ${PROJECTS.length}`}>
                 {PROJECTS.map((project) => (
                   <span
                     className={player.projects[project.id] ? 'project-dot complete' : 'project-dot'}
@@ -678,6 +929,7 @@ function App() {
                   </span>
                 ))}
               </div>
+              <CityScene player={player} />
               <div className="owned-buildings">
                 {BUILDINGS.filter((card) => player.buildings[card.id] > 0).map((card) => (
                   <span className="owned-chip" key={card.id} title={card.name} aria-label={`${card.name} ${player.buildings[card.id]}こ`}>
@@ -686,7 +938,8 @@ function App() {
                 ))}
               </div>
             </article>
-          ))}
+            )
+          })}
         </div>
       </section>
 
@@ -745,7 +998,17 @@ function App() {
                   <p>でた目の施設から、コインがもらえるよ。</p>
                 </div>
                 {currentPlayerCanAct ? (
-                  <button className="button primary" onClick={() => dispatch(rollDice)}>
+                  <button
+                    className="button primary"
+                    onClick={() => dispatch((state) => {
+                      const next = rollDice(state)
+                      playSound('dice')
+                      if (next.lastRoll?.income?.length) {
+                        playSound('coin')
+                      }
+                      return next
+                    })}
+                  >
                     🎲 ふる！
                   </button>
                 ) : (
@@ -763,11 +1026,20 @@ function App() {
                 <>
                   <div className="market-heading">
                     <h3>🏘️ たてたい施設をえらぼう</h3>
-                    <span>1回に1つ · コインをつかうよ</span>
+                    <span>
+                      {currentPlayer.supportTicket
+                        ? '🎟️ 応援チケットで建設が1コイン安くなるよ'
+                        : '1回に1つ · コインをつかうよ'}
+                    </span>
                   </div>
                   <div className="market-grid">
                     {BUILDINGS.map((card) => {
-                      const cost = Math.max(1, card.cost - (projectDiscount ? 1 : 0))
+                      const cost = Math.max(
+                        1,
+                        card.cost -
+                          (projectDiscount ? 1 : 0) -
+                          (currentPlayer.supportTicket ? 1 : 0),
+                      )
                       const stock = game.supply[card.id] ?? 0
                       const isTriggered = activatedBuildings.some((entry) => entry.id === card.id)
                       return (
@@ -808,7 +1080,11 @@ function App() {
                             <button
                               className="button build-button"
                               disabled={currentPlayer.coins < cost || stock === 0}
-                              onClick={() => dispatch((state) => purchaseBuilding(state, card.id))}
+                              onClick={() => dispatch((state) => {
+                                const next = purchaseBuilding(state, card.id)
+                                playSound('build')
+                                return next
+                              })}
                               aria-label={`${card.name}を${cost}コインでたてる`}
                             >
                               {stock === 0 ? '売り切れ' : '🏗️ たてる'}
@@ -821,7 +1097,7 @@ function App() {
                   </div>
 
                   <div className="market-heading projects-heading">
-                    <h3>🏆 街の目標をすすめよう</h3>
+                    <h3>🏆 コインで街の目標を完成させよう</h3>
                     <span>4つできたら、かち！</span>
                   </div>
                   <div className="project-grid">
@@ -840,7 +1116,11 @@ function App() {
                           <button
                             className="button build-button"
                             disabled={complete || currentPlayer.coins < project.cost}
-                            onClick={() => dispatch((state) => purchaseProject(state, project.id))}
+                            onClick={() => dispatch((state) => {
+                              const next = purchaseProject(state, project.id)
+                              playSound(next.phase === 'gameover' ? 'win' : 'build')
+                              return next
+                            })}
                           >
                             {complete ? '✅ できた！' : '🏗️ つくる'}
                           </button>

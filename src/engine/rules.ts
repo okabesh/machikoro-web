@@ -37,17 +37,40 @@ function isActivated(
   return activation === 'any' || ownerIndex === rollerIndex
 }
 
-function nextTurn(state: GameState): GameState {
+function nextTurn(state: GameState, logs: GameLog[]): GameState {
   const nextIndex = (state.currentPlayerIndex + 1) % state.players.length
   const turnNumber =
     nextIndex === 0 ? state.turnNumber + 1 : state.turnNumber
+  const nextPlayer = state.players[nextIndex]
+  const isSoleLowest =
+    nextPlayer !== undefined &&
+    state.players.length > 1 &&
+    state.players.every(
+      (player, index) =>
+        index === nextIndex || nextPlayer.coins < player.coins,
+    )
+  let players = state.players
+  let nextLogs = logs
+
+  if (nextPlayer && isSoleLowest && !nextPlayer.supportTicket) {
+    players = state.players.map((player, index) =>
+      index === nextIndex ? { ...player, supportTicket: true } : player,
+    )
+    nextLogs = addLog(
+      logs,
+      turnNumber,
+      `${nextPlayer.name}はまちづくり応援チケットをもらいました。`,
+    )
+  }
 
   return {
     ...state,
     phase: 'roll',
     turnNumber,
     currentPlayerIndex: nextIndex,
+    players,
     lastRoll: null,
+    logs: nextLogs,
   }
 }
 
@@ -56,8 +79,8 @@ function finishAction(
   logs: GameLog[],
   historySource: GameState = state,
 ): GameState {
-  const advanced = nextTurn(state)
-  return appendSnapshot(historySource, { ...snapshotGame(advanced), logs })
+  const advanced = nextTurn(state, logs)
+  return appendSnapshot(historySource, snapshotGame(advanced))
 }
 
 export function rollDice(
@@ -238,7 +261,9 @@ export function getRecommendedBuildingId(
   }
 
   const currentAverage = averageIncome(state)
-  const discount = hasProject(player, 'reading_garden') ? 1 : 0
+  const discount =
+    (hasProject(player, 'reading_garden') ? 1 : 0) +
+    (player.supportTicket ? 1 : 0)
   let best: { id: BuildingCardId; value: number } | null = null
 
   for (const card of BUILDINGS) {
@@ -291,7 +316,9 @@ export function purchaseBuilding(
     throw new Error(`${card.name}は品切れです。`)
   }
 
-  const discount = hasProject(player, 'reading_garden') ? 1 : 0
+  const discount =
+    (hasProject(player, 'reading_garden') ? 1 : 0) +
+    (player.supportTicket ? 1 : 0)
   const cost = Math.max(1, card.cost - discount)
   if (player.coins < cost) {
     throw new Error(`${card.name}の建設には${cost}コイン必要です。`)
@@ -307,7 +334,11 @@ export function purchaseBuilding(
     throw new Error('現在のプレイヤーが見つかりません。')
   }
 
+  const usedSupportTicket = buyer.supportTicket === true
   buyer.coins -= cost
+  if (usedSupportTicket) {
+    buyer.supportTicket = false
+  }
   buyer.buildings[buildingId] = (buyer.buildings[buildingId] ?? 0) + 1
 
   const next: GameState = {
@@ -318,7 +349,7 @@ export function purchaseBuilding(
   const logs = addLog(
     state.logs,
     state.turnNumber,
-    `${buyer.name}は${card.name}を${cost}コインで建設しました。`,
+    `${buyer.name}は${card.name}を${cost}コインで建設しました。${usedSupportTicket ? '応援チケットを使いました。' : ''}`,
   )
 
   return finishAction(next, logs, state)

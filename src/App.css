@@ -1327,14 +1327,18 @@ select:focus-visible {
   }
 
   .header-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
-    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .header-actions .button {
-    flex: 1;
-    padding-inline: 7px;
-    font-size: 12px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px;
+    font-size: 13px;
+    line-height: 1.2;
   }
 
   .turn-banner {
@@ -1536,5 +1540,267 @@ select:focus-visible {
     align-items: flex-start;
     flex-direction: column;
     gap: 4px;
+  }
+}
+
+.player-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rank-badge {
+  padding: 5px 8px;
+  border-radius: 99px;
+  background: #fff3d4;
+  color: #7d5b23;
+  font-size: 12px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.support-ticket {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 8px;
+  border: 1px solid #e8c76d;
+  border-radius: 10px;
+  background: #fff7dc;
+  color: #73551d;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.turn-meta .support-ticket {
+  margin-left: auto;
+}
+
+.city-scene {
+  overflow: hidden;
+  margin: 10px 0 13px;
+  border: 1px solid #dfe8d8;
+  border-radius: 14px;
+  background: #f7fbef;
+}
+
+.city-sky {
+  position: relative;
+  min-height: 84px;
+  padding: 18px 10px 0;
+  background: linear-gradient(180deg, #dff3ff 0%, #f8f2d8 100%);
+}
+
+.city-level-2 .city-sky {
+  background: linear-gradient(180deg, #cceeff 0%, #f8f0ce 100%);
+}
+
+.city-level-3 .city-sky {
+  background: linear-gradient(180deg, #bce7ff 0%, #ffe6af 100%);
+}
+
+.city-sun {
+  position: absolute;
+  top: 5px;
+  right: 12px;
+  font-size: 19px;
+}
+
+.city-skyline {
+  display: flex;
+  min-height: 58px;
+  align-items: flex-end;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.city-home,
+.city-building {
+  display: grid;
+  width: 31px;
+  height: 39px;
+  flex: none;
+  place-items: center;
+  border: 1px solid rgba(76, 105, 79, 0.12);
+  border-radius: 9px 9px 5px 5px;
+  background: rgba(255, 255, 255, 0.78);
+  font-size: 22px;
+}
+
+.city-building {
+  height: 34px;
+  font-size: 21px;
+  animation: building-pop 520ms cubic-bezier(0.2, 0.8, 0.2, 1.15) both;
+}
+
+.city-resident,
+.city-lamp {
+  position: absolute;
+  right: 11px;
+  bottom: 7px;
+  font-size: 20px;
+}
+
+.city-lamp {
+  right: 40px;
+}
+
+.city-road {
+  display: flex;
+  min-height: 27px;
+  align-items: center;
+  justify-content: space-around;
+  border-top: 2px dashed rgba(255, 255, 255, 0.8);
+  background: #84918b;
+  color: #fff;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.city-road span:first-child {
+  font-size: 16px;
+}
+
+.city-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  color: #536157;
+  font-size: 12px;
+}
+
+.city-caption strong {
+  color: #3d6843;
+}
+
+.coin-value {
+  display: inline-flex;
+  align-items: center;
+  animation: coin-pop 420ms ease-out;
+}
+
+.dice-animate {
+  animation: dice-roll 620ms cubic-bezier(0.2, 0.8, 0.2, 1.05);
+}
+
+.roll-result-enter {
+  animation: roll-reveal 360ms ease-out;
+}
+
+.winner-celebration {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  margin-top: 18px;
+  padding: clamp(20px, 4vw, 36px);
+  border: 2px solid #ebcd79;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(255, 232, 157, 0.65), transparent 30%),
+    linear-gradient(145deg, #fffaf0, #f3f9e9);
+  box-shadow: 0 12px 30px rgba(131, 105, 44, 0.1);
+  text-align: center;
+  animation: winner-arrive 650ms cubic-bezier(0.18, 0.8, 0.3, 1.1);
+}
+
+.winner-celebration h2 {
+  margin: 0;
+  color: #37583c;
+  font-size: clamp(22px, 4vw, 32px);
+}
+
+.winner-celebration > p:not(.eyebrow) {
+  margin: 0;
+  color: #68756a;
+}
+
+.winner-celebration .city-scene {
+  width: min(100%, 560px);
+  margin: 8px auto;
+  text-align: left;
+}
+
+.celebration-sparkle {
+  color: #af7c22;
+  font-size: 25px;
+  letter-spacing: 0.15em;
+  animation: sparkle 850ms ease-in-out infinite alternate;
+}
+
+@keyframes coin-pop {
+  0% { transform: scale(0.75); }
+  60% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+@keyframes dice-roll {
+  0% { transform: rotate(-20deg) scale(0.8); }
+  55% { transform: rotate(15deg) scale(1.12); }
+  100% { transform: rotate(0) scale(1); }
+}
+
+@keyframes roll-reveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes building-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.8); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes winner-arrive {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes sparkle {
+  from { transform: translateY(2px); }
+  to { transform: translateY(-2px); }
+}
+
+@media (max-width: 680px) {
+  .player-card-badges {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .turn-meta {
+    flex-wrap: wrap;
+  }
+
+  .turn-meta .support-ticket {
+    margin-left: 0;
+  }
+
+  .city-skyline {
+    gap: 3px;
+  }
+
+  .city-home,
+  .city-building {
+    width: 27px;
+    height: 34px;
+    font-size: 19px;
+  }
+
+  .city-building {
+    height: 30px;
+  }
+
+  .winner-celebration {
+    border-radius: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

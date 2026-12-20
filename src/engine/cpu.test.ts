@@ -17,4 +17,23 @@ describe('CPU choices', () => {
       id: 'kindergarten',
     })
   })
+
+  it('uses a support ticket when checking affordable buildings', () => {
+    const game = createGame([
+      { name: 'Robot', isCpu: true },
+      { name: 'Human', isCpu: false },
+    ])
+    const state = {
+      ...game,
+      phase: 'build' as const,
+      players: game.players.map((player, index) =>
+        index === 0 ? { ...player, coins: 2, supportTicket: true } : player,
+      ),
+    }
+
+    expect(chooseCpuAction(state)).toEqual({
+      kind: 'building',
+      id: 'kindergarten',
+    })
+  })
 })

@@ -55,6 +55,7 @@ export interface PlayerSetup {
 export interface PlayerState extends PlayerSetup {
   id: string
   coins: number
+  supportTicket?: boolean
   buildings: Record<BuildingId, number>
   projects: Record<ProjectId, boolean>
 }

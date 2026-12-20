@@ -244,6 +244,76 @@ describe('game rules', () => {
     expect(result.phase).toBe('roll')
   })
 
+  it('gives a support ticket to the unique lowest-coin player at turn start', () => {
+    const state = withCurrentPlayerCoins(
+      createGame([
+        { name: 'Aoi', isCpu: false },
+        { name: 'Ren', isCpu: false },
+      ]),
+      8,
+    )
+    const players = state.players.map((player, index) =>
+      index === 1 ? { ...player, coins: 1 } : player,
+    )
+
+    const result = passTurn({ ...state, players })
+
+    expect(result.players[1]?.supportTicket).toBe(true)
+    expect(result.logs.at(-1)?.text).toContain('応援チケット')
+  })
+
+  it('does not give a support ticket when lowest coin totals are tied', () => {
+    const state = withCurrentPlayerCoins(
+      createGame([
+        { name: 'Aoi', isCpu: false },
+        { name: 'Ren', isCpu: false },
+      ]),
+      3,
+    )
+    const players = state.players.map((player) => ({ ...player, coins: 3 }))
+
+    const result = passTurn({ ...state, players })
+
+    expect(result.players.every((player) => !player.supportTicket)).toBe(true)
+  })
+
+  it('uses a support ticket for one discounted building only', () => {
+    const state = withCurrentPlayerCoins(
+      createGame([
+        { name: 'Aoi', isCpu: false },
+        { name: 'Ren', isCpu: false },
+      ]),
+      2,
+    )
+    const players = state.players.map((player, index) =>
+      index === 0 ? { ...player, supportTicket: true } : player,
+    )
+
+    const result = purchaseBuilding({ ...state, players }, 'kindergarten')
+
+    expect(result.players[0]?.coins).toBe(0)
+    expect(result.players[0]?.supportTicket).toBe(false)
+    expect(result.players[0]?.buildings.kindergarten).toBe(1)
+  })
+
+  it('keeps a support ticket when buying a city goal', () => {
+    const state = withCurrentPlayerCoins(
+      createGame([
+        { name: 'Aoi', isCpu: false },
+        { name: 'Ren', isCpu: false },
+      ]),
+      5,
+    )
+    const players = state.players.map((player, index) =>
+      index === 0 ? { ...player, supportTicket: true } : player,
+    )
+
+    const result = purchaseProject({ ...state, players }, 'stone_bridge')
+
+    expect(result.players[0]?.coins).toBe(0)
+    expect(result.players[0]?.supportTicket).toBe(true)
+  })
+
   it('does not allow a purchase that the player cannot afford', () => {
     const state = withCurrentPlayerCoins(
       createGame([

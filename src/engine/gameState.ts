@@ -64,6 +64,7 @@ export function createGame(setups: PlayerSetup[]): GameState {
       name,
       isCpu: setup.isCpu,
       coins: STARTING_COINS,
+      supportTicket: false,
       buildings,
       projects: createProjects(),
     }
