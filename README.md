@@ -21,6 +21,6 @@ npm run build
 
 ## GitHub Pages
 
-`main` ブランチへのpushでGitHub ActionsがGitHub Pagesを有効化し、ビルドとデプロイを行います。
+GitHubリポジトリの **Settings → Pages → Source** は **GitHub Actions** に設定済みです。`main` ブランチへのpushでビルドとデプロイが実行されます。
 
 Viteの`base`は、公開リポジトリ名`machikoro-web`に合わせています。
