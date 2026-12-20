@@ -417,6 +417,43 @@ select:focus-visible {
   box-shadow: 0 8px 24px rgba(145, 105, 28, 0.1);
 }
 
+.roll-result-ready {
+  align-items: center;
+}
+
+.roll-ready-die {
+  display: grid;
+  flex: none;
+  width: 116px;
+  height: 116px;
+  place-items: center;
+  border: 2px solid rgba(241, 190, 75, 0.45);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff7d9 0%, #ffefbd 65%, #fffdf6 100%);
+  font-size: 76px;
+  line-height: 1;
+}
+
+.roll-result-ready .roll-action-ready {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.roll-action-ready h3 {
+  margin: 0 0 5px;
+  color: #344a3b;
+  font-size: 17px;
+}
+
+.roll-action-ready p {
+  margin: 0;
+  color: #718071;
+  font-size: 13px;
+}
+
 .dice-panel {
   margin-top: 15px;
   padding: 16px;
@@ -462,16 +499,6 @@ select:focus-visible {
 .roll-current-income small {
   color: #806b43;
   font-size: 11px;
-  white-space: nowrap;
-}
-
-.roll-complete-badge {
-  padding: 9px 13px;
-  border: 1px solid #cfe0c6;
-  border-radius: 12px;
-  background: #f1f8eb;
-  color: #3c6b43;
-  font-weight: 800;
   white-space: nowrap;
 }
 
@@ -1054,13 +1081,6 @@ select:focus-visible {
   margin: 5px 0 0;
   color: #78837a;
   font-size: 14px;
-}
-
-.roll-action-icon {
-  display: block;
-  margin-bottom: 5px;
-  font-size: 42px;
-  line-height: 1;
 }
 
 .waiting-message {
@@ -1716,6 +1736,47 @@ select:focus-visible {
     height: 116px;
   }
 
+  .roll-result-ready {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .roll-ready-die {
+    width: 88px;
+    height: 88px;
+    font-size: 58px;
+  }
+
+  .roll-result-ready .roll-action-ready {
+    position: static;
+    width: auto;
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 0;
+    transform: none;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .roll-result-ready .roll-action-ready > div {
+    display: block;
+  }
+
+  .roll-result-ready .roll-action-ready h3 {
+    font-size: 14px;
+  }
+
+  .roll-result-ready .roll-action-ready p {
+    font-size: 11px;
+  }
+
+  .roll-result-ready .roll-action-ready .button {
+    width: 100%;
+    min-height: 52px;
+    font-size: 17px;
+  }
+
   .roll-result .die-large {
     width: 90px;
     height: 90px;
@@ -1729,46 +1790,6 @@ select:focus-visible {
   .roll-hint {
     width: 100%;
     margin-left: 0;
-  }
-
-  .roll-action-ready {
-    position: fixed;
-    left: 50%;
-    bottom: calc(8px + env(safe-area-inset-bottom));
-    z-index: 20;
-    width: min(calc(100% - 24px), 680px);
-    margin: 0;
-    padding: 10px 12px;
-    transform: translateX(-50%);
-    align-items: stretch;
-    flex-direction: column;
-    border: 1px solid #dfe8d9;
-    border-radius: 16px;
-    background: rgba(248, 250, 245, 0.97);
-    box-shadow: 0 5px 18px rgba(49, 59, 49, 0.16);
-  }
-
-  .roll-action-ready > div {
-    display: none;
-  }
-
-  .roll-action-ready .button {
-    min-height: 58px;
-    font-size: 18px;
-  }
-
-  .roll-action-complete {
-    align-items: center;
-    padding: 12px;
-  }
-
-  .roll-action-complete .roll-action-icon,
-  .roll-action-complete p {
-    display: none;
-  }
-
-  .roll-action-complete h3 {
-    font-size: 15px;
   }
 
   .forecast-heading {

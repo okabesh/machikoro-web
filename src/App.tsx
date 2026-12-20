@@ -963,7 +963,40 @@ function App() {
             </div>
           </section>
 
-          {game.lastRoll && (
+          {game.phase === 'roll' && (
+            <section className="roll-result roll-result-ready" aria-label="サイコロをふる">
+              <span className="roll-ready-die" role="img" aria-label="サイコロ">🎲</span>
+              <div className="roll-action roll-action-ready">
+                <div>
+                  <h3>サイコロをひとつふろう</h3>
+                  <p>でた目の施設から、コインがもらえるよ。</p>
+                </div>
+                {currentPlayerCanAct
+                  ? (
+                    <button
+                      className="button primary"
+                      onClick={() => dispatch((state) => {
+                        const next = rollDice(state)
+                        playSound('dice')
+                        if (next.lastRoll?.income?.length) {
+                          playSound('coin')
+                        }
+                        return next
+                      })}
+                    >
+                      🎲 ふる！
+                    </button>
+                  )
+                  : (
+                    <span className="waiting-message">
+                      {cpuPaused ? '⏸️ おやすみ中' : '🤖 ロボットが考え中…'}
+                    </span>
+                  )}
+              </div>
+            </section>
+          )}
+
+          {game.phase !== 'roll' && game.lastRoll && (
             <section
               className="roll-result roll-result-enter"
               key={`${game.turnNumber}-${game.currentPlayerIndex}-${game.lastRoll.value}`}
@@ -1021,38 +1054,6 @@ function App() {
               </div>
             </section>
           )}
-          <div className={`roll-action ${game.phase === 'roll' ? 'roll-action-ready' : 'roll-action-complete'}`}>
-            <div>
-              <span className="roll-action-icon" aria-hidden="true">🎲</span>
-              <h3>{game.phase === 'roll' ? 'サイコロをひとつふろう' : 'サイコロをふったよ！'}</h3>
-              <p>{game.phase === 'roll' ? 'でた目の施設から、コインがもらえるよ。' : '出目とコインを見ながら、施設をえらぼう。'}</p>
-            </div>
-            {game.phase === 'roll'
-              ? currentPlayerCanAct
-                ? (
-                  <button
-                    className="button primary"
-                    onClick={() => dispatch((state) => {
-                      const next = rollDice(state)
-                      playSound('dice')
-                      if (next.lastRoll?.income?.length) {
-                        playSound('coin')
-                      }
-                      return next
-                    })}
-                  >
-                    🎲 ふる！
-                  </button>
-                )
-                : (
-                  <span className="waiting-message">
-                    {cpuPaused ? '⏸️ おやすみ中' : '🤖 ロボットが考え中…'}
-                  </span>
-                )
-              : (
-                <span className="roll-complete-badge">✅ 出目 {game.lastRoll?.value ?? '—'}</span>
-              )}
-          </div>
         </section>
       )}
 
