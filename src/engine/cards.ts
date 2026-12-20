@@ -1,0 +1,186 @@
+import type { BuildingCard, ProjectCard } from './types'
+
+export const BUILDINGS = [
+  {
+    id: 'rain_cistern',
+    name: '雨水槽',
+    cost: 2,
+    dice: [4],
+    activation: 'any',
+    tag: 'garden',
+    effect: { kind: 'bank', amount: 1 },
+    description: '出目が4なら、銀行から1コイン。',
+  },
+  {
+    id: 'seed_market',
+    name: '種の市',
+    cost: 2,
+    dice: [5],
+    activation: 'self',
+    tag: 'market',
+    effect: { kind: 'bank', amount: 1 },
+    description: '自分の出目が5なら、銀行から1コイン。',
+  },
+  {
+    id: 'wood_yard',
+    name: '薪割り場',
+    cost: 3,
+    dice: [3],
+    activation: 'any',
+    tag: 'craft',
+    effect: { kind: 'bank', amount: 1 },
+    description: '出目が3なら、銀行から1コイン。',
+  },
+  {
+    id: 'kiln',
+    name: '陶工窯',
+    cost: 4,
+    dice: [6],
+    activation: 'self',
+    tag: 'craft',
+    effect: { kind: 'per-tag', amount: 2, tag: 'craft' },
+    description: '自分の出目が6なら、工芸施設1軒につき2コイン。',
+  },
+  {
+    id: 'twilight_bazaar',
+    name: '夕涼み市',
+    cost: 5,
+    dice: [8],
+    activation: 'neighbor',
+    tag: 'market',
+    effect: { kind: 'bank', amount: 2 },
+    description: 'ほかの人の出目が8なら、銀行から2コイン。',
+  },
+  {
+    id: 'ferry_wharf',
+    name: '渡し場',
+    cost: 5,
+    dice: [7],
+    activation: 'any',
+    tag: 'service',
+    effect: { kind: 'bank', amount: 2 },
+    description: '出目が7なら、銀行から2コイン。',
+  },
+  {
+    id: 'glasshouse',
+    name: '陽だまり温室',
+    cost: 6,
+    dice: [9],
+    activation: 'any',
+    tag: 'garden',
+    effect: { kind: 'bank', amount: 3 },
+    description: '出目が9なら、銀行から3コイン。',
+  },
+  {
+    id: 'message_loft',
+    name: '伝書の宿',
+    cost: 7,
+    dice: [10],
+    activation: 'self',
+    tag: 'service',
+    effect: { kind: 'bank', amount: 3 },
+    description: '自分の出目が10なら、銀行から3コイン。',
+  },
+  {
+    id: 'open_air_stage',
+    name: '野外舞台',
+    cost: 8,
+    dice: [11],
+    activation: 'any',
+    tag: 'culture',
+    effect: { kind: 'bank', amount: 4 },
+    description: '出目が11なら、銀行から4コイン。',
+  },
+  {
+    id: 'canal_mill',
+    name: '運河の水車',
+    cost: 9,
+    dice: [12],
+    activation: 'neighbor',
+    tag: 'craft',
+    effect: { kind: 'bank', amount: 5 },
+    description: 'ほかの人の出目が12なら、銀行から5コイン。',
+  },
+  {
+    id: 'herb_yard',
+    name: '香草園',
+    cost: 4,
+    dice: [2, 3],
+    activation: 'any',
+    tag: 'garden',
+    effect: { kind: 'bank', amount: 1 },
+    description: '出目が2か3なら、銀行から1コイン。',
+  },
+  {
+    id: 'potters_lane',
+    name: '陶器長屋',
+    cost: 8,
+    dice: [5, 8],
+    activation: 'self',
+    tag: 'craft',
+    effect: { kind: 'per-tag', amount: 2, tag: 'craft' },
+    description: '自分の出目が5か8なら、工芸施設1軒につき2コイン。',
+  },
+  {
+    id: 'common_kitchen',
+    name: '共同炊事場',
+    cost: 6,
+    dice: [6, 9],
+    activation: 'neighbor',
+    tag: 'service',
+    effect: { kind: 'bank', amount: 2 },
+    description: 'ほかの人の出目が6か9なら、銀行から2コイン。',
+  },
+  {
+    id: 'dye_market',
+    name: '染め物市',
+    cost: 10,
+    dice: [11, 12],
+    activation: 'self',
+    tag: 'market',
+    effect: { kind: 'per-tag', amount: 1, tag: 'market' },
+    description: '自分の出目が11か12なら、市場施設1軒につき1コイン。',
+  },
+] as const satisfies readonly BuildingCard[]
+
+export const PROJECTS = [
+  {
+    id: 'stone_bridge',
+    name: '石畳の橋',
+    cost: 5,
+    ability: 'turn-income',
+    description: '自分の手番が始まるたび、銀行から1コイン。',
+  },
+  {
+    id: 'reading_garden',
+    name: '読書の庭',
+    cost: 8,
+    ability: 'build-discount',
+    description: '施設の建設費が1コイン安くなる。',
+  },
+  {
+    id: 'sunlit_greenhouse',
+    name: '陽光温室計画',
+    cost: 11,
+    ability: 'yield-bonus',
+    description: '施設が発動するたび、追加で1コイン。',
+  },
+  {
+    id: 'lantern_festival',
+    name: '灯りの祭り',
+    cost: 14,
+    ability: 'seven-bonus',
+    description: '出目の合計が7なら、銀行から3コイン。',
+  },
+] as const satisfies readonly ProjectCard[]
+
+export type BuildingCardId = (typeof BUILDINGS)[number]['id']
+export type ProjectCardId = (typeof PROJECTS)[number]['id']
+
+export function getBuildingCard(id: string): BuildingCard | undefined {
+  return BUILDINGS.find((card) => card.id === id)
+}
+
+export function getProjectCard(id: string): ProjectCard | undefined {
+  return PROJECTS.find((card) => card.id === id)
+}
